@@ -73,16 +73,12 @@ begin
   exception when insufficient_privilege then null;
   end;
 
-  -- 可以改自己的名稱，但名稱不能和別人重複
-  update public.profiles set display_name = '測試甲改' where id = auth.uid();
+  -- 不能直接修改 profiles，只能透過 update_profile（見 profile.sql）
   begin
-    update public.profiles set display_name = '測試乙' where id = auth.uid();
-    raise exception 'expected unique violation';
-  exception when unique_violation then null;
+    update public.profiles set display_name = '被改了' where id = '00000000-0000-4000-8000-0000000000b1';
+    raise exception 'expected permission denied';
+  exception when insufficient_privilege then null;
   end;
-
-  -- 改不到別人的資料（RLS 讓這行影響 0 列）
-  update public.profiles set display_name = '被改了' where id = '00000000-0000-4000-8000-0000000000b1';
   assert not exists (select 1 from public.profiles where display_name = '被改了'), '不應該改到乙的名稱';
 end $$;
 

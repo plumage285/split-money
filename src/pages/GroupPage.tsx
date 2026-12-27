@@ -54,7 +54,7 @@ export default function GroupPage() {
   const myShare = me ? (ledger.share[me] ?? 0) : 0
   const myNet = me ? (ledger.balances[me] ?? 0) : 0
 
-  // 每個結算單位都是 0 就算結清（SPEC 6.8），家庭內部不需要另外記錄
+  // 每個結算單位都是 0 就算結清（SPEC 6.8），家庭內部沒有記錄還款也算
   const settled = ledger.settlement.external.length === 0
 
   const runOnline = async (action: () => Promise<void>) => {
@@ -173,10 +173,16 @@ export default function GroupPage() {
             <h3 className="subheading">家庭內部</h3>
             <ul className="transfer-list">
               {ledger.settlement.internal.map((t, i) => (
-                <TransferRow key={i} transfer={t} persons={persons} me={me} currency={currency} />
+                <TransferRow
+                  key={i}
+                  transfer={t}
+                  persons={persons}
+                  me={me}
+                  currency={currency}
+                  onMarkPaid={archived ? undefined : () => markPaid(t)}
+                />
               ))}
             </ul>
-            <p className="hint">家庭內部和戶長之間的金額，請自行結清，不需要記錄還款。</p>
           </>
         )}
         {!archived && (
