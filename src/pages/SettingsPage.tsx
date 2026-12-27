@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../auth/AuthProvider'
+import { clearLocalData } from '../data/db'
+import { stopSync } from '../data/sync'
 import { supabase } from '../lib/supabase'
 
 interface Profile {
   display_name: string
   avatar_url: string | null
+}
+
+async function signOut() {
+  if (!confirm('確定要登出嗎？尚未同步的資料會遺失。')) return
+  stopSync()
+  await supabase.auth.signOut()
+  await clearLocalData()
 }
 
 export default function SettingsPage() {
@@ -37,7 +46,7 @@ export default function SettingsPage() {
         </div>
       )}
       <p className="empty">修改大頭貼、顯示名稱和家庭設定會在之後的版本加入。</p>
-      <button className="button secondary" onClick={() => supabase.auth.signOut()}>
+      <button className="button secondary" onClick={signOut}>
         登出
       </button>
     </section>

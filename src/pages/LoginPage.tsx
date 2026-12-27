@@ -83,7 +83,7 @@ export default function LoginPage() {
 
 type WaitState = 'waiting' | 'needs_code' | 'wrong_code' | 'failed'
 
-function LineLogin() {
+export function LineLogin() {
   const [prepared, setPrepared] = useState<PreparedLogin | null>(null)
   const [prepareFailed, setPrepareFailed] = useState(false)
   const [waiting, setWaiting] = useState<WaitState | null>(() =>
