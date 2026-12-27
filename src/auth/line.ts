@@ -157,11 +157,13 @@ export async function handleLineCallback(search: string): Promise<CallbackResult
       ? { kind: 'signed_in' }
       : { kind: 'error', reason: 'failed' }
   }
-  if (data.status === 'needs_code') return { kind: 'show_code', loginCode: data.loginCode as string }
+  if (data.status === 'needs_code')
+    return { kind: 'show_code', loginCode: data.loginCode as string }
   return { kind: 'handed_off' }
 }
 
-export type ClaimResult = 'signed_in' | 'pending' | 'needs_code' | 'wrong_code' | 'expired' | 'failed'
+export type ClaimResult =
+  'signed_in' | 'pending' | 'needs_code' | 'wrong_code' | 'expired' | 'failed'
 
 /** 原本的 app 向伺服器領取 Safari 完成的登入 */
 export async function claimPendingLogin(loginCode?: string): Promise<ClaimResult> {

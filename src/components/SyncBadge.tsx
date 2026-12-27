@@ -8,7 +8,11 @@ export default function SyncBadge() {
 
   if (failed > 0) return <span className="sync-badge error">{failed} 筆同步失敗</span>
   if (!status.online) {
-    return <span className="sync-badge offline">離線中{pending > 0 ? `・待同步 ${pending} 筆` : ''}</span>
+    return (
+      <span className="sync-badge offline">
+        離線中{pending > 0 ? `・待同步 ${pending} 筆` : ''}
+      </span>
+    )
   }
   // 背景同步很頻繁，只在有資料等待上傳時才顯示
   if (pending > 0) return <span className="sync-badge">待同步 {pending} 筆</span>

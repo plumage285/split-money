@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import SyncBadge from '../components/SyncBadge'
 import type { GroupRow } from '../data/db'
-import { useMyGroups } from '../data/hooks'
+import { useMyGroupBalances, useMyGroups } from '../data/hooks'
+import { formatSigned } from '../lib/format'
 
 /** 群組列表（SPEC 5.2） */
 export default function GroupsPage() {
@@ -41,6 +42,7 @@ export default function GroupsPage() {
 }
 
 function GroupList({ groups }: { groups: GroupRow[] }) {
+  const balances = useMyGroupBalances()
   if (groups.length === 0) return null
   return (
     <ul className="list">
@@ -51,11 +53,30 @@ function GroupList({ groups }: { groups: GroupRow[] }) {
               <span className="list-title">{g.name}</span>
               {g.pending && <span className="hint"> ・待同步</span>}
             </span>
-            {/* 帳款功能在階段 4 加入，之後這裡顯示待收 / 待付金額 */}
-            <span className="amount muted">—</span>
+            <GroupBalance balance={balances?.get(g.id)} currency={g.currency} />
           </Link>
         </li>
       ))}
     </ul>
+  )
+}
+
+/** 群組名稱右側：我在這個群組的待收 / 待付（SPEC 5.2） */
+function GroupBalance({
+  balance,
+  currency,
+}: {
+  balance: { net: number; hasRecords: boolean } | undefined
+  currency: string
+}) {
+  if (!balance || !balance.hasRecords) return <span className="amount muted">—</span>
+  if (balance.net === 0) return <span className="hint">已結清</span>
+  return (
+    <span className="align-right">
+      <span className="hint block">{balance.net > 0 ? '待收' : '待付'}</span>
+      <span className={`amount ${balance.net > 0 ? 'positive' : 'negative'}`}>
+        {formatSigned(balance.net, currency)}
+      </span>
+    </span>
   )
 }

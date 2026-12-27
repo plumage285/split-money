@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { db, getMeta, type PersonRow } from './db'
+import { db, deleteGroupData, getMeta, type PersonRow } from './db'
 import { sync } from './sync'
 
 /**
@@ -41,7 +41,13 @@ async function stageMembers(groupId: string, members: NewMember[]) {
         mergedInto: null,
         pending: true,
       })
-      await db.groupMembers.put({ groupId, personId: id, joinedAt: now, leftAt: null, pending: true })
+      await db.groupMembers.put({
+        groupId,
+        personId: id,
+        joinedAt: now,
+        leftAt: null,
+        pending: true,
+      })
       payload.push({ kind: 'virtual', person_id: id, display_name: m.displayName.trim() })
     } else {
       // 搜尋結果中的人可能還不在本機，先存起來才能顯示
@@ -151,9 +157,8 @@ export async function renameGroup(groupId: string, name: string) {
 }
 
 async function removeGroupLocally(groupId: string) {
-  await db.transaction('rw', db.groups, db.groupMembers, db.outbox, async () => {
-    await db.groups.delete(groupId)
-    await db.groupMembers.where('groupId').equals(groupId).delete()
+  await db.transaction('rw', db.tables, async () => {
+    await deleteGroupData(groupId)
     await db.outbox.where('groupId').equals(groupId).delete()
   })
 }

@@ -6,12 +6,15 @@ import { startSync, stopSync } from './data/sync'
 import { takeRedirect } from './lib/invite'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import FriendsPage from './pages/FriendsPage'
+import ExpenseFormPage from './pages/ExpenseFormPage'
 import GroupPage from './pages/GroupPage'
+import GroupSettingsPage from './pages/GroupSettingsPage'
 import GroupsPage from './pages/GroupsPage'
 import JoinLoggedOutPage from './pages/JoinLoggedOutPage'
 import JoinPage from './pages/JoinPage'
 import LoginPage from './pages/LoginPage'
 import NewGroupPage from './pages/NewGroupPage'
+import RepaymentFormPage from './pages/RepaymentFormPage'
 import SettingsPage from './pages/SettingsPage'
 
 const tabs = [
@@ -61,6 +64,11 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/new" element={<NewGroupPage />} />
           <Route path="/groups/:groupId" element={<GroupPage />} />
+          <Route path="/groups/:groupId/settings" element={<GroupSettingsPage />} />
+          <Route path="/groups/:groupId/expenses/new" element={<ExpenseFormPage />} />
+          <Route path="/groups/:groupId/expenses/:expenseId" element={<ExpenseFormPage />} />
+          <Route path="/groups/:groupId/repayments/new" element={<RepaymentFormPage />} />
+          <Route path="/groups/:groupId/repayments/:repaymentId" element={<RepaymentFormPage />} />
           <Route path="/join/:token" element={<JoinPage />} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/settings" element={<SettingsPage />} />

@@ -60,7 +60,9 @@ export default function NewGroupPage() {
 
       <div className="field">
         <span>成員</span>
-        <p className="hint">你會自動加入。搜不到的朋友可以先新增成虛擬成員，之後再用邀請連結認領。</p>
+        <p className="hint">
+          你會自動加入。搜不到的朋友可以先新增成虛擬成員，之後再用邀請連結認領。
+        </p>
         <MemberPicker
           value={members}
           onChange={setMembers}

@@ -117,7 +117,11 @@ export default function JoinPage() {
                 className={`choice ${choice === 'new' ? 'selected' : ''}`}
                 onClick={() => setChoice('new')}
               >
-                <span className="avatar placeholder add" aria-hidden="true" style={{ width: 36, height: 36 }}>
+                <span
+                  className="avatar placeholder add"
+                  aria-hidden="true"
+                  style={{ width: 36, height: 36 }}
+                >
                   ＋
                 </span>
                 <span className="grow">

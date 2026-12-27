@@ -34,7 +34,63 @@ export interface GroupMemberRow {
   pending?: boolean
 }
 
-export type OutboxOp = 'create_group' | 'add_group_members' | 'regenerate_invite' | 'rename_group'
+export interface ExpenseRow {
+  id: string
+  groupId: string
+  title: string
+  category: string
+  amountOriginal: number
+  currency: string
+  exchangeRate: number
+  /** 結算幣別金額（整數） */
+  amount: number
+  payerPersonId: string
+  occurredAt: string
+  note: string | null
+  createdBy: string | null
+  createdAt: string
+  deletedAt: string | null
+  pending?: boolean
+}
+
+export interface ExpenseSplitRow {
+  expenseId: string
+  personId: string
+  share: number
+}
+
+export interface RepaymentRow {
+  id: string
+  groupId: string
+  fromPersonId: string
+  toPersonId: string
+  amount: number
+  occurredAt: string
+  createdBy: string | null
+  createdAt: string
+  deletedAt: string | null
+  pending?: boolean
+}
+
+export interface ActivityRow {
+  id: string
+  groupId: string
+  actorPersonId: string | null
+  action: string
+  targetId: string | null
+  diff: Record<string, unknown>
+  createdAt: string
+}
+
+export type OutboxOp =
+  | 'create_group'
+  | 'add_group_members'
+  | 'regenerate_invite'
+  | 'rename_group'
+  | 'upsert_expense'
+  | 'delete_expense'
+  | 'upsert_repayment'
+  | 'delete_repayment'
 
 export interface OutboxItem {
   id?: number
@@ -58,6 +114,10 @@ export const db = new Dexie('split-money') as Dexie & {
   groupMembers: Table<GroupMemberRow, [string, string]>
   outbox: EntityTable<OutboxItem, 'id'>
   meta: EntityTable<MetaRow, 'key'>
+  expenses: EntityTable<ExpenseRow, 'id'>
+  expenseSplits: Table<ExpenseSplitRow, [string, string]>
+  repayments: EntityTable<RepaymentRow, 'id'>
+  activities: EntityTable<ActivityRow, 'id'>
 }
 
 db.version(1).stores({
@@ -67,6 +127,27 @@ db.version(1).stores({
   outbox: '++id, status, groupId',
   meta: 'key',
 })
+
+db.version(2).stores({
+  expenses: 'id, groupId',
+  expenseSplits: '[expenseId+personId], expenseId',
+  repayments: 'id, groupId',
+  activities: 'id, groupId',
+})
+
+/** 帳款、還款、動態這幾張表，刪除群組時要一起清掉 */
+export const ledgerTables = () => [db.expenses, db.expenseSplits, db.repayments, db.activities]
+
+/** 刪除本機中某個群組的所有資料（需在包含這些表的交易中呼叫） */
+export async function deleteGroupData(groupId: string) {
+  const expenseIds = await db.expenses.where('groupId').equals(groupId).primaryKeys()
+  await db.expenseSplits.where('expenseId').anyOf(expenseIds).delete()
+  await db.expenses.where('groupId').equals(groupId).delete()
+  await db.repayments.where('groupId').equals(groupId).delete()
+  await db.activities.where('groupId').equals(groupId).delete()
+  await db.groupMembers.where('groupId').equals(groupId).delete()
+  await db.groups.delete(groupId)
+}
 
 export async function getMeta<T>(key: string): Promise<T | undefined> {
   return (await db.meta.get(key))?.value as T | undefined
@@ -78,13 +159,7 @@ export async function setMeta(key: string, value: unknown) {
 
 /** 登出時清空本機資料 */
 export async function clearLocalData() {
-  await db.transaction('rw', db.persons, db.groups, db.groupMembers, db.outbox, db.meta, async () => {
-    await Promise.all([
-      db.persons.clear(),
-      db.groups.clear(),
-      db.groupMembers.clear(),
-      db.outbox.clear(),
-      db.meta.clear(),
-    ])
+  await db.transaction('rw', db.tables, async () => {
+    await Promise.all(db.tables.map((t) => t.clear()))
   })
 }

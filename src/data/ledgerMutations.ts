@@ -1,0 +1,157 @@
+import { db, type ExpenseRow, type RepaymentRow } from './db'
+import { getMyPersonId } from './mutations'
+import { sync } from './sync'
+
+/** 帳款與還款的寫入（SPEC 5.6、5.7）：先寫本機，離線也能操作 */
+
+export interface ExpenseInput {
+  id?: string
+  groupId: string
+  title: string
+  category: string
+  /** 結算幣別金額（整數）；外幣在階段 5 加入 */
+  amount: number
+  currency: string
+  payerPersonId: string
+  occurredAt: string
+  note: string
+  splits: Record<string, number>
+}
+
+export async function saveExpense(input: ExpenseInput): Promise<string> {
+  const me = await getMyPersonId()
+  const id = input.id ?? crypto.randomUUID()
+  const existing = await db.expenses.get(id)
+  const now = new Date().toISOString()
+  const splits = Object.entries(input.splits).filter(([, share]) => share > 0)
+
+  const row: ExpenseRow = {
+    id,
+    groupId: input.groupId,
+    title: input.title.trim(),
+    category: input.category,
+    amountOriginal: input.amount,
+    currency: input.currency,
+    exchangeRate: 1,
+    amount: input.amount,
+    payerPersonId: input.payerPersonId,
+    occurredAt: input.occurredAt,
+    note: input.note.trim() || null,
+    createdBy: existing?.createdBy ?? me,
+    createdAt: existing?.createdAt ?? now,
+    deletedAt: null,
+    pending: true,
+  }
+
+  await db.transaction('rw', db.expenses, db.expenseSplits, db.outbox, async () => {
+    await db.expenses.put(row)
+    await db.expenseSplits.where('expenseId').equals(id).delete()
+    await db.expenseSplits.bulkPut(
+      splits.map(([personId, share]) => ({ expenseId: id, personId, share })),
+    )
+    await db.outbox.add({
+      op: 'upsert_expense',
+      args: {
+        p: {
+          id,
+          group_id: row.groupId,
+          title: row.title,
+          category: row.category,
+          amount_original: row.amountOriginal,
+          currency: row.currency,
+          exchange_rate: row.exchangeRate,
+          amount: row.amount,
+          payer_person_id: row.payerPersonId,
+          occurred_at: row.occurredAt,
+          note: row.note,
+          splits: splits.map(([person_id, share]) => ({ person_id, share })),
+        },
+      },
+      groupId: row.groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+  return id
+}
+
+export async function deleteExpense(id: string) {
+  const expense = await db.expenses.get(id)
+  if (!expense) return
+  await db.transaction('rw', db.expenses, db.outbox, async () => {
+    await db.expenses.update(id, { deletedAt: new Date().toISOString(), pending: true })
+    await db.outbox.add({
+      op: 'delete_expense',
+      args: { p_id: id },
+      groupId: expense.groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+}
+
+export interface RepaymentInput {
+  id?: string
+  groupId: string
+  fromPersonId: string
+  toPersonId: string
+  amount: number
+  occurredAt: string
+}
+
+export async function saveRepayment(input: RepaymentInput): Promise<string> {
+  const me = await getMyPersonId()
+  const id = input.id ?? crypto.randomUUID()
+  const existing = await db.repayments.get(id)
+  const row: RepaymentRow = {
+    id,
+    groupId: input.groupId,
+    fromPersonId: input.fromPersonId,
+    toPersonId: input.toPersonId,
+    amount: input.amount,
+    occurredAt: input.occurredAt,
+    createdBy: existing?.createdBy ?? me,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    deletedAt: null,
+    pending: true,
+  }
+  await db.transaction('rw', db.repayments, db.outbox, async () => {
+    await db.repayments.put(row)
+    await db.outbox.add({
+      op: 'upsert_repayment',
+      args: {
+        p: {
+          id,
+          group_id: row.groupId,
+          from_person_id: row.fromPersonId,
+          to_person_id: row.toPersonId,
+          amount: row.amount,
+          occurred_at: row.occurredAt,
+        },
+      },
+      groupId: row.groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+  return id
+}
+
+export async function deleteRepayment(id: string) {
+  const repayment = await db.repayments.get(id)
+  if (!repayment) return
+  await db.transaction('rw', db.repayments, db.outbox, async () => {
+    await db.repayments.update(id, { deletedAt: new Date().toISOString(), pending: true })
+    await db.outbox.add({
+      op: 'delete_repayment',
+      args: { p_id: id },
+      groupId: repayment.groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+}

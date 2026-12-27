@@ -42,9 +42,10 @@ export default function MemberPicker({
 
   const selectedIds = value.flatMap((m) => (m.kind === 'existing' ? [m.person.id] : []))
   const usedNames = new Set(
-    [...takenNames, ...value.map((m) => (m.kind === 'existing' ? m.person.displayName : m.displayName))].map(
-      normalize,
-    ),
+    [
+      ...takenNames,
+      ...value.map((m) => (m.kind === 'existing' ? m.person.displayName : m.displayName)),
+    ].map(normalize),
   )
 
   const visible = results.filter((r) => !selectedIds.includes(r.id) && !excludeIds.includes(r.id))
@@ -68,7 +69,11 @@ export default function MemberPicker({
             const name = m.kind === 'existing' ? m.person.displayName : m.displayName
             return (
               <li key={i} className="chip">
-                <Avatar name={name} url={m.kind === 'existing' ? m.person.avatarUrl : null} size={24} />
+                <Avatar
+                  name={name}
+                  url={m.kind === 'existing' ? m.person.avatarUrl : null}
+                  size={24}
+                />
                 <span>{name}</span>
                 {m.kind === 'virtual' && <span className="tag">虛擬</span>}
                 <button
@@ -131,7 +136,11 @@ export default function MemberPicker({
                 className="search-result"
                 onClick={() => add({ kind: 'virtual', displayName: trimmed })}
               >
-                <span className="avatar placeholder add" aria-hidden="true" style={{ width: 32, height: 32 }}>
+                <span
+                  className="avatar placeholder add"
+                  aria-hidden="true"
+                  style={{ width: 32, height: 32 }}
+                >
                   ＋
                 </span>
                 <span className="grow">新增虛擬成員「{trimmed}」</span>

@@ -9,7 +9,12 @@
   --negative: #b91c1c;
   --tab-height: 64px;
 
-  font-family: system-ui, -apple-system, 'PingFang TC', 'Noto Sans TC', sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'PingFang TC',
+    'Noto Sans TC',
+    sans-serif;
   font-size: 16px;
   line-height: 1.5;
   color: var(--text);
@@ -485,4 +490,207 @@ h2 {
 
 .card .button + .button {
   margin-top: 8px;
+}
+
+/* ---------- 帳款 ---------- */
+
+.block {
+  display: block;
+}
+
+.align-right {
+  text-align: right;
+}
+
+.positive {
+  color: var(--positive);
+}
+
+.negative {
+  color: var(--negative);
+}
+
+.icon-button {
+  font-size: 1.25rem;
+  text-decoration: none;
+  padding: 4px;
+}
+
+.summary-total {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+}
+
+.summary-amount {
+  font-size: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.summary-grid > div {
+  display: flex;
+  flex-direction: column;
+}
+
+.transfer-list {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+
+.transfer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+}
+
+.transfer + .transfer {
+  border-top: 1px solid var(--border);
+}
+
+.transfer.mine .transfer-names {
+  font-weight: 600;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+  background: #f3f4f6;
+  padding: 4px;
+  border-radius: 12px;
+}
+
+.tabs button {
+  flex: 1;
+  padding: 8px;
+  border: none;
+  border-radius: 9px;
+  background: none;
+  font-size: 0.9375rem;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tabs button.active {
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.record-icon {
+  font-size: 1.5rem;
+  width: 32px;
+  text-align: center;
+}
+
+.list-item.repayment .list-title {
+  font-weight: 500;
+}
+
+.activity {
+  padding: 12px 16px;
+  font-size: 0.9375rem;
+}
+
+.fab {
+  position: fixed;
+  right: 16px;
+  bottom: calc(var(--tab-height) + env(safe-area-inset-bottom) + 16px);
+  padding: 14px 20px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(15, 118, 110, 0.35);
+}
+
+/* 讓最後一筆紀錄不被浮動按鈕擋住 */
+.records,
+.activities {
+  margin-bottom: 72px;
+}
+
+fieldset.plain {
+  border: none;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
+.field-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.amount-input {
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.category-chip {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.category-chip.selected {
+  border-color: var(--primary);
+  background: #ecfdf5;
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.split-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.split-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.split-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.split-row:not(.checked) {
+  color: var(--text-muted);
+}
+
+.split-row input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--primary);
 }

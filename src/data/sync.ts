@@ -1,6 +1,18 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
-import { db, getMeta, setMeta, type GroupMemberRow, type GroupRow, type PersonRow } from './db'
+import {
+  db,
+  deleteGroupData,
+  getMeta,
+  setMeta,
+  type ActivityRow,
+  type ExpenseRow,
+  type ExpenseSplitRow,
+  type GroupMemberRow,
+  type GroupRow,
+  type PersonRow,
+  type RepaymentRow,
+} from './db'
 
 /**
  * 同步引擎（SPEC 8.3）
@@ -37,6 +49,51 @@ interface ServerGroupMember {
   left_at: string | null
 }
 
+interface ServerExpense {
+  id: string
+  group_id: string
+  title: string
+  category: string
+  amount_original: number | string
+  currency: string
+  exchange_rate: number | string
+  amount: number
+  payer_person_id: string
+  occurred_at: string
+  note: string | null
+  created_by: string | null
+  created_at: string
+  deleted_at: string | null
+}
+
+interface ServerSplit {
+  expense_id: string
+  person_id: string
+  share: number
+}
+
+interface ServerRepayment {
+  id: string
+  group_id: string
+  from_person_id: string
+  to_person_id: string
+  amount: number
+  occurred_at: string
+  created_by: string | null
+  created_at: string
+  deleted_at: string | null
+}
+
+interface ServerActivity {
+  id: string
+  group_id: string
+  actor_person_id: string | null
+  action: string
+  target_id: string | null
+  diff: Record<string, unknown>
+  created_at: string
+}
+
 interface PullResult {
   server_time: string
   me: string
@@ -44,6 +101,10 @@ interface PullResult {
   groups: ServerGroup[]
   group_members: ServerGroupMember[]
   persons: ServerPerson[]
+  expenses?: ServerExpense[]
+  expense_splits?: ServerSplit[]
+  repayments?: ServerRepayment[]
+  activities?: ServerActivity[]
 }
 
 const toPerson = (p: ServerPerson): PersonRow => ({
@@ -70,6 +131,63 @@ const toMember = (m: ServerGroupMember): GroupMemberRow => ({
   joinedAt: m.joined_at,
   leftAt: m.left_at,
 })
+
+const toExpense = (e: ServerExpense): ExpenseRow => ({
+  id: e.id,
+  groupId: e.group_id,
+  title: e.title,
+  category: e.category,
+  amountOriginal: Number(e.amount_original),
+  currency: e.currency,
+  exchangeRate: Number(e.exchange_rate),
+  amount: e.amount,
+  payerPersonId: e.payer_person_id,
+  occurredAt: e.occurred_at,
+  note: e.note,
+  createdBy: e.created_by,
+  createdAt: e.created_at,
+  deletedAt: e.deleted_at,
+})
+
+const toSplit = (s: ServerSplit): ExpenseSplitRow => ({
+  expenseId: s.expense_id,
+  personId: s.person_id,
+  share: s.share,
+})
+
+const toRepayment = (r: ServerRepayment): RepaymentRow => ({
+  id: r.id,
+  groupId: r.group_id,
+  fromPersonId: r.from_person_id,
+  toPersonId: r.to_person_id,
+  amount: r.amount,
+  occurredAt: r.occurred_at,
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+  deletedAt: r.deleted_at,
+})
+
+const toActivity = (a: ServerActivity): ActivityRow => ({
+  id: a.id,
+  groupId: a.group_id,
+  actorPersonId: a.actor_person_id,
+  action: a.action,
+  targetId: a.target_id,
+  diff: a.diff,
+  createdAt: a.created_at,
+})
+
+/** 待同步佇列中正在修改的帳款、還款 id：拉取時不覆蓋本機較新的內容 */
+async function pendingTargetIds(): Promise<Set<string>> {
+  const items = await db.outbox.where('status').equals('pending').toArray()
+  const ids = new Set<string>()
+  for (const item of items) {
+    const p = item.args.p as { id?: string } | undefined
+    if (p?.id) ids.add(p.id)
+    if (typeof item.args.p_id === 'string') ids.add(item.args.p_id)
+  }
+  return ids
+}
 
 /** 沒有錯誤碼的錯誤視為網路問題，之後重試；有錯誤碼代表伺服器拒絕 */
 function isTransient(error: { code?: string; message?: string }) {
@@ -128,10 +246,27 @@ async function pull(full = false): Promise<void> {
   const knownGroupIds = (await getMeta<string[]>('groupIds')) ?? []
   const hasNewGroup = result.group_ids.some((id) => !knownGroupIds.includes(id))
 
-  await db.transaction('rw', db.persons, db.groups, db.groupMembers, db.meta, db.outbox, async () => {
+  await db.transaction('rw', db.tables, async () => {
     await db.persons.bulkPut(result.persons.map(toPerson))
     await db.groups.bulkPut(result.groups.map(toGroup))
     await db.groupMembers.bulkPut(result.group_members.map(toMember))
+
+    const skip = await pendingTargetIds()
+    const expenses = (result.expenses ?? []).filter((e) => !skip.has(e.id))
+    const expenseIds = new Set(expenses.map((e) => e.id))
+    await db.expenses.bulkPut(expenses.map(toExpense))
+    // 分攤整批取代：伺服器回傳的就是這筆帳款目前全部的分攤
+    await db.expenseSplits
+      .where('expenseId')
+      .anyOf([...expenseIds])
+      .delete()
+    await db.expenseSplits.bulkPut(
+      (result.expense_splits ?? []).filter((s) => expenseIds.has(s.expense_id)).map(toSplit),
+    )
+    await db.repayments.bulkPut(
+      (result.repayments ?? []).filter((r) => !skip.has(r.id)).map(toRepayment),
+    )
+    await db.activities.bulkPut((result.activities ?? []).map(toActivity))
 
     // 移除已經不在的群組（被移除、自行退出）；還沒同步的本機群組保留
     const pendingGroupIds = new Set(
@@ -140,10 +275,7 @@ async function pull(full = false): Promise<void> {
     const stale = (await db.groups.toArray()).filter(
       (g) => !result.group_ids.includes(g.id) && !pendingGroupIds.has(g.id),
     )
-    for (const g of stale) {
-      await db.groups.delete(g.id)
-      await db.groupMembers.where('groupId').equals(g.id).delete()
-    }
+    for (const g of stale) await deleteGroupData(g.id)
 
     await setMeta('me', result.me)
     await setMeta('groupIds', result.group_ids)
@@ -215,6 +347,8 @@ export function startSync() {
     .channel('sync')
     .on('postgres_changes', { event: '*', schema: 'public', table: 'groups' }, scheduleSync)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, scheduleSync)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleSync)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'repayments' }, scheduleSync)
     .subscribe()
   sync()
 }

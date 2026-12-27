@@ -1,0 +1,17 @@
+/** 伺服器錯誤碼對應的中文說明 */
+export const errorText: Record<string, string> = {
+  duplicate_name: '群組中已經有同名的成員',
+  archived: '群組已封存',
+  not_a_member: '你已經不是這個群組的成員',
+  not_creator: '只有建立群組的人可以刪除群組',
+  creator_cannot_leave: '建立群組的人不能退出，只能刪除群組',
+  invalid_name: '群組名稱需要 1 到 50 個字',
+  unsettled: '你在這個群組還有待收或待付的金額，結清後才能退出',
+  invalid_splits: '分攤金額有誤',
+  invalid_person: '有成員已經不在群組中',
+  deleted: '這筆紀錄已經被刪除',
+}
+
+export function describeError(code: string | undefined) {
+  return (code && errorText[code]) ?? code ?? '未知的錯誤'
+}

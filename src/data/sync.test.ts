@@ -8,6 +8,7 @@ vi.mock('../lib/supabase', () => ({ supabase: { rpc: (...args: unknown[]) => rpc
 const { db, setMeta, clearLocalData } = await import('./db')
 const { sync } = await import('./sync')
 const { createGroup, addGroupMembers } = await import('./mutations')
+const { saveExpense } = await import('./ledgerMutations')
 
 const ME = 'me-person-id'
 const FRIEND = 'friend-person-id'
@@ -45,7 +46,12 @@ describe('離線建立群組', () => {
     })
 
     const group = await db.groups.get(groupId)
-    expect(group).toMatchObject({ name: '東京行', currency: 'JPY', creatorPersonId: ME, pending: true })
+    expect(group).toMatchObject({
+      name: '東京行',
+      currency: 'JPY',
+      creatorPersonId: ME,
+      pending: true,
+    })
 
     const members = await db.groupMembers.where('groupId').equals(groupId).toArray()
     expect(members).toHaveLength(2)
@@ -91,7 +97,10 @@ describe('上傳', () => {
 
     await sync()
 
-    expect(rpc).toHaveBeenCalledWith('create_group', expect.objectContaining({ p_group_id: groupId }))
+    expect(rpc).toHaveBeenCalledWith(
+      'create_group',
+      expect.objectContaining({ p_group_id: groupId }),
+    )
     expect(await db.outbox.count()).toBe(0)
     expect((await db.groups.get(groupId))?.pending).toBeUndefined()
   })
@@ -146,7 +155,12 @@ describe('拉取', () => {
       archivedAt: null,
       createdAt: '2026-01-01T00:00:00Z',
     })
-    await db.groupMembers.put({ groupId: 'old', personId: ME, joinedAt: '2026-01-01', leftAt: null })
+    await db.groupMembers.put({
+      groupId: 'old',
+      personId: ME,
+      joinedAt: '2026-01-01',
+      leftAt: null,
+    })
     await setMeta('groupIds', ['old'])
 
     rpc.mockResolvedValue({ data: pullResult({ group_ids: [] }), error: null })
@@ -191,5 +205,73 @@ describe('新增成員', () => {
     expect(await db.persons.get(FRIEND)).toMatchObject({ displayName: '阿華' })
     const ops = (await db.outbox.toArray()).map((o) => o.op)
     expect(ops).toEqual(['create_group', 'add_group_members'])
+  })
+})
+
+describe('帳款同步', () => {
+  const serverExpense = (title: string) => ({
+    id: 'e1',
+    group_id: 'g1',
+    title,
+    category: 'food',
+    amount_original: '100.00',
+    currency: 'TWD',
+    exchange_rate: '1.00000000',
+    amount: 100,
+    payer_person_id: ME,
+    occurred_at: '2027-01-01T00:00:00Z',
+    note: null,
+    created_by: ME,
+    created_at: '2027-01-01T00:00:00Z',
+    deleted_at: null,
+  })
+
+  it('拉取時整批取代分攤，並把數字欄位轉成數字', async () => {
+    await db.expenseSplits.bulkPut([
+      { expenseId: 'e1', personId: ME, share: 50 },
+      { expenseId: 'e1', personId: FRIEND, share: 50 },
+    ])
+    rpc.mockResolvedValue({
+      data: pullResult({
+        group_ids: ['g1'],
+        expenses: [serverExpense('晚餐')],
+        expense_splits: [{ expense_id: 'e1', person_id: ME, share: 100 }],
+      }),
+      error: null,
+    })
+    await sync()
+
+    expect(await db.expenses.get('e1')).toMatchObject({ amountOriginal: 100, exchangeRate: 1 })
+    expect(await db.expenseSplits.where('expenseId').equals('e1').toArray()).toEqual([
+      { expenseId: 'e1', personId: ME, share: 100 },
+    ])
+  })
+
+  it('本機還沒上傳的修改不會被伺服器的舊資料覆蓋', async () => {
+    setOnline(false)
+    await saveExpense({
+      id: 'e1',
+      groupId: 'g1',
+      title: '本機改過的標題',
+      category: 'food',
+      amount: 100,
+      currency: 'TWD',
+      payerPersonId: ME,
+      occurredAt: '2027-01-01T00:00:00Z',
+      note: '',
+      splits: { [ME]: 100 },
+    })
+    setOnline(true)
+
+    rpc.mockImplementation(async (fn: string) => {
+      if (fn === 'upsert_expense') return { data: null, error: { message: 'Failed to fetch' } }
+      return {
+        data: pullResult({ group_ids: ['g1'], expenses: [serverExpense('伺服器的舊標題')] }),
+        error: null,
+      }
+    })
+    await sync()
+
+    expect((await db.expenses.get('e1'))?.title).toBe('本機改過的標題')
   })
 })

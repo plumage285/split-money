@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useSyncExternalStore } from 'react'
-import { db, getMeta, type GroupRow, type PersonRow } from './db'
+import { buildLedger } from '../domain/ledger'
+import { db, getMeta, type ActivityRow, type ExpenseRow, type GroupRow, type PersonRow } from './db'
 import { getSyncStatus, subscribeSyncStatus } from './sync'
 
 export function useSyncStatus() {
@@ -37,7 +38,9 @@ export function useGroupMembers(groupId: string | undefined): MemberView[] | und
   return useLiveQuery(async () => {
     if (!groupId) return []
     const rows = await db.groupMembers.where('groupId').equals(groupId).toArray()
-    const active = rows.filter((r) => !r.leftAt).sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
+    const active = rows
+      .filter((r) => !r.leftAt)
+      .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
     const persons = await db.persons.bulkGet(active.map((r) => r.personId))
     return active.flatMap((r, i) => {
       const p = persons[i]
@@ -60,4 +63,106 @@ export function usePendingCount() {
 
 export function useFailedOutbox() {
   return useLiveQuery(() => db.outbox.where('status').equals('failed').toArray())
+}
+
+/** 所有本機的成員資料，用 id 查名稱和大頭貼 */
+export function usePersonsMap(): Map<string, PersonRow> | undefined {
+  return useLiveQuery(async () => {
+    const persons = await db.persons.toArray()
+    return new Map(persons.map((p) => [p.id, p]))
+  })
+}
+
+export interface ExpenseView extends ExpenseRow {
+  splits: Record<string, number>
+}
+
+async function loadGroupLedger(groupId: string, memberIds: string[]) {
+  const expenses = (await db.expenses.where('groupId').equals(groupId).toArray()).filter(
+    (e) => !e.deletedAt,
+  )
+  const splits = await db.expenseSplits
+    .where('expenseId')
+    .anyOf(expenses.map((e) => e.id))
+    .toArray()
+  const byExpense = new Map<string, Record<string, number>>()
+  for (const s of splits) {
+    const m = byExpense.get(s.expenseId) ?? {}
+    m[s.personId] = s.share
+    byExpense.set(s.expenseId, m)
+  }
+  const views: ExpenseView[] = expenses.map((e) => ({ ...e, splits: byExpense.get(e.id) ?? {} }))
+  const repayments = (await db.repayments.where('groupId').equals(groupId).toArray()).filter(
+    (r) => !r.deletedAt,
+  )
+  return {
+    expenses: views,
+    repayments,
+    ledger: buildLedger(memberIds, views, repayments),
+  }
+}
+
+async function activeMemberIds(groupId: string) {
+  const rows = await db.groupMembers.where('groupId').equals(groupId).toArray()
+  return rows
+    .filter((r) => !r.leftAt)
+    .sort((a, b) => a.joinedAt.localeCompare(b.joinedAt))
+    .map((r) => r.personId)
+}
+
+/** 群組的帳款、還款與結算（SPEC 5.5） */
+export function useGroupLedger(groupId: string | undefined) {
+  return useLiveQuery(async () => {
+    if (!groupId) return undefined
+    return loadGroupLedger(groupId, await activeMemberIds(groupId))
+  }, [groupId])
+}
+
+/** 每個群組中我的淨額，給群組列表用（SPEC 5.2） */
+export function useMyGroupBalances():
+  Map<string, { net: number; hasRecords: boolean }> | undefined {
+  return useLiveQuery(async () => {
+    const me = await getMeta<string>('me')
+    const result = new Map<string, { net: number; hasRecords: boolean }>()
+    if (!me) return result
+    for (const g of await db.groups.toArray()) {
+      const { expenses, repayments, ledger } = await loadGroupLedger(
+        g.id,
+        await activeMemberIds(g.id),
+      )
+      result.set(g.id, {
+        net: ledger.balances[me] ?? 0,
+        hasRecords: expenses.length + repayments.length > 0,
+      })
+    }
+    return result
+  })
+}
+
+export function useGroupActivities(groupId: string | undefined): ActivityRow[] | undefined {
+  return useLiveQuery(async () => {
+    if (!groupId) return []
+    const rows = await db.activities.where('groupId').equals(groupId).toArray()
+    return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  }, [groupId])
+}
+
+export function useExpense(expenseId: string | undefined) {
+  return useLiveQuery(async () => {
+    if (!expenseId) return undefined
+    const expense = await db.expenses.get(expenseId)
+    if (!expense) return null
+    const splits = await db.expenseSplits.where('expenseId').equals(expenseId).toArray()
+    return {
+      ...expense,
+      splits: Object.fromEntries(splits.map((s) => [s.personId, s.share])),
+    } as ExpenseView
+  }, [expenseId])
+}
+
+export function useRepayment(repaymentId: string | undefined) {
+  return useLiveQuery(
+    async () => (repaymentId ? ((await db.repayments.get(repaymentId)) ?? null) : undefined),
+    [repaymentId],
+  )
 }
