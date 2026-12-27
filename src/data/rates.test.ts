@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 const { rateBetween } = await import('./rates')
 
-const table = { date: '2026-12-27', base: 'USD', rates: { USD: 1, TWD: 33.034332, JPY: 161.918156 } }
+const table = {
+  date: '2026-12-27',
+  base: 'USD',
+  rates: { USD: 1, TWD: 33.034332, JPY: 161.918156 },
+}
 
 describe('rateBetween', () => {
   it('同幣別是 1', () => {

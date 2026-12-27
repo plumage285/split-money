@@ -20,26 +20,11 @@ export function formatMoney(amount: number, currency: string) {
   return f.format(amount)
 }
 
-const originalFormatters = new Map<string, Intl.NumberFormat>()
+const codeFormatter = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
 
-/** 原幣金額：可能有小數（例如 12.5 美元），最多顯示 2 位 */
-export function formatOriginal(amount: number, currency: string) {
-  let f = originalFormatters.get(currency)
-  if (!f) {
-    try {
-      f = new Intl.NumberFormat('zh-TW', {
-        style: 'currency',
-        currency,
-        currencyDisplay: 'narrowSymbol',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 2,
-      })
-    } catch {
-      f = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
-    }
-    originalFormatters.set(currency, f)
-  }
-  return f.format(amount)
+/** 外幣金額前面加上幣別代碼：「JPY 3,000」「USD 12.5」 */
+export function formatWithCode(amount: number, currency: string) {
+  return `${currency} ${codeFormatter.format(amount)}`
 }
 
 /** 淨額：正數加上 + 號 */
