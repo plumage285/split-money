@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Avatar from '../components/Avatar'
+import OfflineHint from '../components/OfflineHint'
 import SyncBadge from '../components/SyncBadge'
 import type { PersonRow, RepaymentRow } from '../data/db'
 import {
@@ -9,6 +10,7 @@ import {
   useGroupLedger,
   useGroupOutbox,
   useMyPersonId,
+  useOnline,
   usePersonsMap,
   type ExpenseView,
 } from '../data/hooks'
@@ -31,6 +33,7 @@ export default function GroupPage() {
   const outbox = useGroupOutbox(groupId)
   const persons = usePersonsMap()
   const me = useMyPersonId()
+  const online = useOnline()
   const [tab, setTab] = useState<Tab>('records')
 
   if (group === undefined || !data || !persons) return null
@@ -103,7 +106,11 @@ export default function GroupPage() {
       {archived && (
         <div className="notice row">
           <span className="grow">這個群組已封存，只能查看。</span>
-          <button className="link-button" onClick={() => runOnline(() => unarchiveGroup(group.id))}>
+          <button
+            className="link-button"
+            disabled={!online}
+            onClick={() => runOnline(() => unarchiveGroup(group.id))}
+          >
             解除封存
           </button>
         </div>
@@ -149,9 +156,12 @@ export default function GroupPage() {
               {hasRecords ? '大家都結清了 🎉' : '新增帳款後，這裡會算出誰該給誰多少錢。'}
             </p>
             {hasRecords && !archived && (
-              <button className="button secondary" onClick={archive}>
-                封存群組
-              </button>
+              <>
+                <button className="button secondary" disabled={!online} onClick={archive}>
+                  封存群組
+                </button>
+                <OfflineHint show={!online} text="需要連上網路才能封存" />
+              </>
             )}
           </>
         ) : (

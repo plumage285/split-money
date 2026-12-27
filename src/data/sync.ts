@@ -212,9 +212,19 @@ async function pendingTargetIds(): Promise<Set<string>> {
   return ids
 }
 
-/** 沒有錯誤碼的錯誤視為網路問題，之後重試；有錯誤碼代表伺服器拒絕 */
-function isTransient(error: { code?: string; message?: string }) {
-  return !error.code
+/**
+ * 之後重試的錯誤：沒有錯誤碼（網路問題）、登入憑證過期（PGRST3xx，離線很久後常見）、
+ * 資料庫暫時忙碌或連線問題。其他有錯誤碼的代表伺服器拒絕這筆資料。
+ */
+export function isTransient(error: { code?: string; message?: string }) {
+  const code = error.code ?? ''
+  if (!code) return true
+  return (
+    code.startsWith('PGRST3') ||
+    code.startsWith('08') ||
+    code.startsWith('53') ||
+    ['40001', '40P01', '57014', '57P01'].includes(code)
+  )
 }
 
 // ---------- 狀態（給畫面顯示） ----------
@@ -245,6 +255,8 @@ export function subscribeSyncStatus(listener: () => void) {
 // ---------- push / pull ----------
 
 async function push(): Promise<boolean> {
+  // 離線很久後登入憑證可能過期，先更新再上傳，避免整批被拒絕
+  await supabase.auth.getSession()
   const items = await db.outbox.where('status').equals('pending').sortBy('id')
   for (const item of items) {
     const { error } = await supabase.rpc(item.op, item.args)
@@ -345,6 +357,13 @@ async function pull(full = false): Promise<void> {
 }
 
 let running: Promise<void> | null = null
+let needFullPull = false
+
+/** 重新下載全部資料，用在放棄同步失敗的操作之後，把本機改回伺服器的版本 */
+export function resync(): Promise<void> {
+  needFullPull = true
+  return sync()
+}
 let again = false
 
 /** 執行一次同步；同步進行中又被呼叫時，結束後會再跑一次 */
@@ -363,7 +382,9 @@ export function sync(): Promise<void> {
       setStatus({ online: true, syncing: true })
       try {
         const pushed = await push()
-        await pull()
+        const full = needFullPull
+        needFullPull = false
+        await pull(full)
         await refreshRates().catch(() => {})
         setStatus({ lastError: pushed ? null : '部分資料尚未上傳' })
       } catch (err) {

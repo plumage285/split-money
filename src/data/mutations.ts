@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 import { db, deleteGroupData, getMeta, type PersonRow } from './db'
-import { sync } from './sync'
+import { sync, resync } from './sync'
 
 /**
  * 本機優先的寫入：先寫進本地資料庫、放進待同步佇列，再觸發同步。
@@ -188,10 +188,28 @@ export async function leaveGroup(groupId: string) {
   sync()
 }
 
-/** 放棄同步失敗的操作 */
+/**
+ * 放棄同步失敗的操作：把本機的修改撤掉，再重新下載伺服器的版本。
+ * 新增的資料會消失，修改或刪除的資料會回到伺服器上的樣子。
+ */
 export async function discardFailed(id: number) {
-  await db.outbox.delete(id)
-  sync()
+  const item = await db.outbox.get(id)
+  if (!item) return
+  await db.transaction('rw', db.tables, async () => {
+    await db.outbox.delete(id)
+    const p = item.args.p as { id?: string } | undefined
+    const targetId = p?.id ?? (item.args.p_id as string | undefined)
+    if (item.op === 'create_group' && item.groupId) {
+      await deleteGroupData(item.groupId)
+      await db.outbox.where('groupId').equals(item.groupId).delete()
+    } else if ((item.op === 'upsert_expense' || item.op === 'delete_expense') && targetId) {
+      await db.expenseSplits.where('expenseId').equals(targetId).delete()
+      await db.expenses.delete(targetId)
+    } else if ((item.op === 'upsert_repayment' || item.op === 'delete_repayment') && targetId) {
+      await db.repayments.delete(targetId)
+    }
+  })
+  await resync()
 }
 
 /** 封存：所有結算單位都結清才可以（SPEC 5.10、6.8） */

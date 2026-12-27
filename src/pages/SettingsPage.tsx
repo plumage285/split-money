@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import { clearLocalData } from '../data/db'
-import { useMe } from '../data/hooks'
+import OfflineHint from '../components/OfflineHint'
+import { useMe, useOnline } from '../data/hooks'
 import { updateProfile, uploadAvatar } from '../data/profileMutations'
 import { stopSync } from '../data/sync'
 import { drawCrop, loadImage, renderAvatar, type Crop } from '../lib/avatar'
@@ -22,6 +23,7 @@ export default function SettingsPage() {
   const [editingName, setEditingName] = useState(false)
   const [image, setImage] = useState<ImageBitmap | null>(null)
   const [busy, setBusy] = useState(false)
+  const online = useOnline()
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
 
@@ -60,7 +62,7 @@ export default function SettingsPage() {
         <div className="profile-card card">
           <button
             className="avatar-button"
-            disabled={busy}
+            disabled={busy || !online}
             onClick={() => fileInput.current?.click()}
             aria-label="更換大頭貼"
           >
@@ -90,9 +92,14 @@ export default function SettingsPage() {
           ) : (
             <div className="profile-name-row">
               <span className="profile-name">{me.displayName}</span>
-              <button className="link-button" onClick={() => setEditingName(true)}>
+              <button
+                className="link-button"
+                disabled={!online}
+                onClick={() => setEditingName(true)}
+              >
                 修改名稱
               </button>
+              <OfflineHint show={!online} text="需要連上網路才能修改大頭貼和名稱" />
             </div>
           )}
         </div>

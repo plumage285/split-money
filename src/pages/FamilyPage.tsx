@@ -9,7 +9,8 @@ import {
   setFamilyHead,
   type NewFamilyMember,
 } from '../data/familyMutations'
-import { useMyFamily, useMyPersonId, type FamilyView } from '../data/hooks'
+import OfflineHint from '../components/OfflineHint'
+import { useMyFamily, useMyPersonId, useOnline, type FamilyView } from '../data/hooks'
 import { searchPeople, type PersonSearchResult } from '../data/search'
 import { describeError } from '../lib/errors'
 
@@ -22,6 +23,9 @@ export default function FamilyPage() {
   const me = useMyPersonId()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const online = useOnline()
+  // 家庭設定都需要連網（SPEC 8.2）
+  const locked = busy || !online
 
   const run = async (action: () => Promise<unknown>) => {
     setBusy(true)
@@ -45,11 +49,12 @@ export default function FamilyPage() {
       </header>
 
       {error && <p className="notice error">{error}</p>}
+      <OfflineHint show={!online} text="需要連上網路才能修改家庭設定" />
 
       {family === undefined || !me ? null : family === null ? (
-        <CreateFamily busy={busy} onCreate={(name) => run(() => createFamily(name))} />
+        <CreateFamily busy={locked} onCreate={(name) => run(() => createFamily(name))} />
       ) : (
-        <FamilyDetail family={family} me={me} busy={busy} run={run} />
+        <FamilyDetail family={family} me={me} busy={locked} run={run} />
       )}
     </section>
   )

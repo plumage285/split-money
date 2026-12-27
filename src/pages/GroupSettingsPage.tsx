@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import MemberPicker from '../components/MemberPicker'
+import OfflineHint from '../components/OfflineHint'
 import SyncBadge from '../components/SyncBadge'
 import { setGroupFamily } from '../data/familyMutations'
 import {
@@ -11,6 +12,7 @@ import {
   useGroupMembers,
   useGroupOutbox,
   useMyPersonId,
+  useOnline,
   type GroupFamilyView,
 } from '../data/hooks'
 import {
@@ -35,6 +37,7 @@ export default function GroupSettingsPage() {
   const outbox = useGroupOutbox(groupId)
   const ledger = useGroupLedger(groupId)?.ledger
   const me = useMyPersonId()
+  const online = useOnline()
   const [adding, setAdding] = useState(false)
   const [newMembers, setNewMembers] = useState<NewMember[]>([])
   const [copied, setCopied] = useState(false)
@@ -138,7 +141,7 @@ export default function GroupSettingsPage() {
               {isCreator && m.id !== me && !m.pending && !group.archivedAt && (
                 <button
                   className="link-button danger"
-                  disabled={(ledger?.balances[m.id] ?? 0) !== 0}
+                  disabled={!online || (ledger?.balances[m.id] ?? 0) !== 0}
                   title={(ledger?.balances[m.id] ?? 0) !== 0 ? '結清後才能移除' : undefined}
                   onClick={() => remove(m.id, m.displayName)}
                 >
@@ -151,6 +154,10 @@ export default function GroupSettingsPage() {
         {isCreator && !group.archivedAt && (
           <p className="hint">還有待收或待付金額的成員，要結清後才能移除。</p>
         )}
+        <OfflineHint
+          show={isCreator && !group.archivedAt && !online}
+          text="需要連上網路才能移除成員"
+        />
 
         {!group.archivedAt &&
           (adding ? (
@@ -194,6 +201,7 @@ export default function GroupSettingsPage() {
         name={group.name}
         archived={Boolean(group.archivedAt)}
         isCreator={isCreator}
+        localOnly={notSynced}
         onRemoved={() => navigate('/groups', { replace: true })}
       />
     </section>
@@ -205,14 +213,18 @@ function GroupSettings({
   name,
   archived,
   isCreator,
+  localOnly,
   onRemoved,
 }: {
   groupId: string
   name: string
   archived: boolean
   isCreator: boolean
+  /** 群組還沒上傳過，刪除不需要連網 */
+  localOnly: boolean
   onRemoved: () => void
 }) {
+  const online = useOnline()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(name)
   const [error, setError] = useState<string | null>(null)
@@ -284,9 +296,10 @@ function GroupSettings({
             修改群組名稱
           </button>
         ))}
-      <button className="button danger" disabled={busy} onClick={remove}>
+      <button className="button danger" disabled={busy || (!online && !localOnly)} onClick={remove}>
         {isCreator ? '刪除群組' : '退出群組'}
       </button>
+      <OfflineHint show={!online && !localOnly} />
       <p className="hint">
         {isCreator
           ? '只有建立群組的人可以刪除群組。'
@@ -308,6 +321,7 @@ function FamilyModes({
   archived: boolean
 }) {
   const families = useGroupFamilies(groupId)
+  const online = useOnline()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -340,7 +354,7 @@ function FamilyModes({
       <ul className="family-mode-list">
         {families.map((f) => {
           const mine = f.family.members.some((m) => m.id === me)
-          const editable = mine && !archived && !busy
+          const editable = mine && !archived && !busy && online
           const headName = f.inGroup.find((m) => m.id === f.effectiveHeadId)?.displayName
           const globalHead = f.family.members.find((m) => m.id === f.family.headPersonId)
           const globalHeadInGroup = f.inGroup.some((m) => m.id === f.family.headPersonId)
@@ -386,6 +400,7 @@ function FamilyModes({
                   <p className="hint">戶長：{headName}</p>
                 ))}
               {!mine && <p className="hint">只有這個家庭的成員可以修改。</p>}
+              <OfflineHint show={mine && !archived && !online} />
             </li>
           )
         })}

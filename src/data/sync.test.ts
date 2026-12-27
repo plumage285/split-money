@@ -3,11 +3,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 // 模擬伺服器：每個 RPC 由測試自行決定回應
 const rpc = vi.fn()
-vi.mock('../lib/supabase', () => ({ supabase: { rpc: (...args: unknown[]) => rpc(...args) } }))
+vi.mock('../lib/supabase', () => ({
+  supabase: {
+    rpc: (...args: unknown[]) => rpc(...args),
+    auth: { getSession: async () => ({ data: { session: null } }) },
+  },
+}))
 
 const { db, setMeta, clearLocalData } = await import('./db')
-const { sync } = await import('./sync')
-const { createGroup, addGroupMembers } = await import('./mutations')
+const { isTransient, sync } = await import('./sync')
+const { createGroup, addGroupMembers, discardFailed } = await import('./mutations')
 const { saveExpense } = await import('./ledgerMutations')
 
 const ME = 'me-person-id'
@@ -275,5 +280,62 @@ describe('帳款同步', () => {
     await sync()
 
     expect((await db.expenses.get('e1'))?.title).toBe('本機改過的標題')
+  })
+})
+
+describe('錯誤分類', () => {
+  it('網路問題、登入憑證過期、資料庫忙碌都之後重試', () => {
+    expect(isTransient({ message: 'Failed to fetch' })).toBe(true)
+    expect(isTransient({ code: 'PGRST301', message: 'JWT expired' })).toBe(true)
+    expect(isTransient({ code: '57014' })).toBe(true)
+  })
+
+  it('伺服器拒絕的資料不重試', () => {
+    expect(isTransient({ code: 'P0001', message: 'archived' })).toBe(false)
+    expect(isTransient({ code: '42501' })).toBe(false)
+  })
+})
+
+describe('放棄同步失敗的操作', () => {
+  it('新增的帳款從本機移除，並重新完整下載', async () => {
+    await saveExpense({
+      groupId: 'g1',
+      title: '晚餐',
+      category: 'food',
+      amountOriginal: 100,
+      currency: 'TWD',
+      exchangeRate: 1,
+      amount: 100,
+      payerPersonId: ME,
+      occurredAt: '2027-01-01T00:00:00Z',
+      note: '',
+      splits: { [ME]: 100 },
+    })
+    const [item] = await db.outbox.toArray()
+    await db.outbox.update(item.id!, { status: 'failed', error: 'archived' })
+    await setMeta('cursor', '2027-01-01T00:00:00Z')
+
+    rpc.mockResolvedValue({ data: pullResult(), error: null })
+    await discardFailed(item.id!)
+
+    expect(await db.expenses.count()).toBe(0)
+    expect(await db.expenseSplits.count()).toBe(0)
+    expect(await db.outbox.count()).toBe(0)
+    // 完整下載：since 是 null
+    expect(rpc).toHaveBeenCalledWith('sync_pull', { p_since: null })
+  })
+
+  it('離線建立但被拒絕的群組整個移除', async () => {
+    setOnline(false)
+    const groupId = await createGroup({ name: '聚餐', currency: 'TWD', members: [] })
+    setOnline(true)
+    const [item] = await db.outbox.toArray()
+    await db.outbox.update(item.id!, { status: 'failed', error: 'x' })
+
+    rpc.mockResolvedValue({ data: pullResult(), error: null })
+    await discardFailed(item.id!)
+
+    expect(await db.groups.get(groupId)).toBeUndefined()
+    expect(await db.groupMembers.where('groupId').equals(groupId).count()).toBe(0)
   })
 })

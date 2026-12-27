@@ -316,3 +316,8 @@ export function useMe(): PersonRow | null | undefined {
     return me ? ((await db.persons.get(me)) ?? null) : null
   })
 }
+
+/** 目前是否連網；只能在線上做的操作離線時要停用（SPEC 8.2） */
+export function useOnline() {
+  return useSyncStatus().online
+}
