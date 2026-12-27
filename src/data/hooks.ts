@@ -255,3 +255,64 @@ export function useGroupFamilies(groupId: string | undefined): GroupFamilyView[]
     return result.sort((a, b) => a.family.name.localeCompare(b.family.name))
   }, [groupId])
 }
+
+export interface FriendView extends PersonRow {
+  commonGroupCount: number
+  sameFamily: boolean
+}
+
+/** 朋友：曾經和我在同一個群組出現過的人（SPEC 5.10） */
+export function useFriends(): FriendView[] | undefined {
+  return useLiveQuery(async () => {
+    const me = await getMeta<string>('me')
+    const groupIds = new Set((await db.groups.toArray()).map((g) => g.id))
+    const counts = new Map<string, number>()
+    for (const m of await db.groupMembers.toArray()) {
+      if (m.personId === me || !groupIds.has(m.groupId)) continue
+      counts.set(m.personId, (counts.get(m.personId) ?? 0) + 1)
+    }
+    const myFamily = me
+      ? (await db.familyMembers.where('personId').equals(me).first())?.familyId
+      : undefined
+    const family = new Set(
+      myFamily
+        ? (await db.familyMembers.where('familyId').equals(myFamily).toArray()).map(
+            (m) => m.personId,
+          )
+        : [],
+    )
+    const persons = await db.persons.bulkGet([...counts.keys()])
+    return persons
+      .filter((p): p is PersonRow => Boolean(p && !p.mergedInto))
+      .map((p) => ({ ...p, commonGroupCount: counts.get(p.id) ?? 0, sameFamily: family.has(p.id) }))
+      .sort(
+        (a, b) =>
+          Number(b.sameFamily) - Number(a.sameFamily) ||
+          a.displayName.localeCompare(b.displayName, 'zh-TW'),
+      )
+  })
+}
+
+/** 朋友詳細頁：對方、共同群組、對方的家庭（SPEC 5.10） */
+export function useFriend(personId: string | undefined) {
+  return useLiveQuery(async () => {
+    if (!personId) return null
+    const person = await db.persons.get(personId)
+    if (!person) return null
+    const memberships = await db.groupMembers.where('personId').equals(personId).toArray()
+    const groups = (await db.groups.bulkGet(memberships.map((m) => m.groupId)))
+      .filter((g): g is GroupRow => Boolean(g))
+      .sort((a, b) => Number(Boolean(a.archivedAt)) - Number(Boolean(b.archivedAt)))
+    const familyRow = await db.familyMembers.where('personId').equals(personId).first()
+    const family = familyRow ? await loadFamily(familyRow.familyId) : null
+    return { person, groups, family }
+  }, [personId])
+}
+
+/** 我自己的成員資料（名稱、大頭貼），離線也能顯示 */
+export function useMe(): PersonRow | null | undefined {
+  return useLiveQuery(async () => {
+    const me = await getMeta<string>('me')
+    return me ? ((await db.persons.get(me)) ?? null) : null
+  })
+}

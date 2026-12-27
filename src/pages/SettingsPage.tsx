@@ -1,14 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useAuth } from '../auth/AuthProvider'
+import Avatar from '../components/Avatar'
 import { clearLocalData } from '../data/db'
+import { useMe } from '../data/hooks'
+import { updateProfile, uploadAvatar } from '../data/profileMutations'
 import { stopSync } from '../data/sync'
+import { drawCrop, loadImage, renderAvatar, type Crop } from '../lib/avatar'
+import { describeError } from '../lib/errors'
 import { supabase } from '../lib/supabase'
-
-interface Profile {
-  display_name: string
-  avatar_url: string | null
-}
 
 async function signOut() {
   if (!confirm('確定要登出嗎？尚未同步的資料會遺失。')) return
@@ -17,36 +16,89 @@ async function signOut() {
   await clearLocalData()
 }
 
+/** 設定分頁（SPEC 5.11） */
 export default function SettingsPage() {
-  const { session } = useAuth()
-  const [profile, setProfile] = useState<Profile | null>(null)
+  const me = useMe()
+  const [editingName, setEditingName] = useState(false)
+  const [image, setImage] = useState<ImageBitmap | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
 
-  useEffect(() => {
-    if (!session) return
-    supabase
-      .from('profiles')
-      .select('display_name, avatar_url')
-      .eq('id', session.user.id)
-      .single()
-      .then(({ data }) => setProfile(data))
-  }, [session])
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      return true
+    } catch (e) {
+      setError(describeError((e as Error).message))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const pickFile = async (file: File | undefined) => {
+    if (!file) return
+    try {
+      setImage(await loadImage(file))
+    } catch {
+      setError('無法讀取這張圖片，請換一張試試')
+    }
+  }
 
   return (
     <section>
-      <h1>設定</h1>
-      {profile && (
-        <div className="profile">
-          {profile.avatar_url ? (
-            <img className="avatar" src={profile.avatar_url} alt="" />
+      <header className="page-header">
+        <h1>設定</h1>
+      </header>
+
+      {error && <p className="notice error">{error}</p>}
+
+      {me && (
+        <div className="profile-card card">
+          <button
+            className="avatar-button"
+            disabled={busy}
+            onClick={() => fileInput.current?.click()}
+            aria-label="更換大頭貼"
+          >
+            <Avatar name={me.displayName} url={me.avatarUrl} size={88} />
+            <span className="avatar-edit">更換</span>
+          </button>
+          <input
+            ref={fileInput}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={(e) => {
+              pickFile(e.target.files?.[0])
+              e.target.value = ''
+            }}
+          />
+
+          {editingName ? (
+            <NameEditor
+              initial={me.displayName}
+              busy={busy}
+              onCancel={() => setEditingName(false)}
+              onSave={async (name) => {
+                if (await run(() => updateProfile(name, me.avatarUrl))) setEditingName(false)
+              }}
+            />
           ) : (
-            <div className="avatar placeholder" aria-hidden="true">
-              {profile.display_name.slice(0, 1)}
+            <div className="profile-name-row">
+              <span className="profile-name">{me.displayName}</span>
+              <button className="link-button" onClick={() => setEditingName(true)}>
+                修改名稱
+              </button>
             </div>
           )}
-          <span className="profile-name">{profile.display_name}</span>
         </div>
       )}
-      <ul className="list card">
+
+      <ul className="list">
         <li>
           <Link className="list-item" to="/settings/family">
             <span className="grow">家庭</span>
@@ -54,10 +106,144 @@ export default function SettingsPage() {
           </Link>
         </li>
       </ul>
-      <p className="empty">修改大頭貼和顯示名稱會在之後的版本加入。</p>
+
       <button className="button secondary" onClick={signOut}>
         登出
       </button>
+
+      {image && me && (
+        <AvatarCropper
+          image={image}
+          busy={busy}
+          onCancel={() => setImage(null)}
+          onSave={async (crop) => {
+            const ok = await run(async () =>
+              uploadAvatar(await renderAvatar(image, crop), me.displayName, me.avatarUrl),
+            )
+            if (ok) setImage(null)
+          }}
+        />
+      )}
     </section>
+  )
+}
+
+function NameEditor({
+  initial,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  initial: string
+  busy: boolean
+  onCancel: () => void
+  onSave: (name: string) => void
+}) {
+  const [name, setName] = useState(initial)
+  const trimmed = name.trim()
+  return (
+    <div className="name-editor">
+      <input
+        className="input"
+        value={name}
+        maxLength={30}
+        autoFocus
+        onChange={(e) => setName(e.target.value)}
+      />
+      <p className="hint">名稱不能和其他使用者重複。</p>
+      <div className="row">
+        <button className="button secondary" disabled={busy} onClick={onCancel}>
+          取消
+        </button>
+        <button
+          className="button primary"
+          disabled={busy || !trimmed || trimmed === initial}
+          onClick={() => onSave(trimmed)}
+        >
+          儲存
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/** 選擇大頭貼的範圍：拖曳移動、滑桿縮放 */
+function AvatarCropper({
+  image,
+  busy,
+  onCancel,
+  onSave,
+}: {
+  image: ImageBitmap
+  busy: boolean
+  onCancel: () => void
+  onSave: (crop: Crop) => void
+}) {
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const [crop, setCrop] = useState<Crop>({ x: 0.5, y: 0.5, zoom: 1 })
+  const drag = useRef<{ px: number; py: number; crop: Crop } | null>(null)
+
+  useEffect(() => {
+    if (canvas.current) drawCrop(canvas.current, image, crop)
+  }, [image, crop])
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (!drag.current || !canvas.current) return
+    const box = canvas.current.getBoundingClientRect()
+    const shortSide = Math.min(image.width, image.height)
+    const size = shortSide / drag.current.crop.zoom
+    // 螢幕上移動的距離換算成裁切框在可移動範圍中的比例
+    const scale = size / box.width
+    const rangeX = image.width - size
+    const rangeY = image.height - size
+    const dx = ((e.clientX - drag.current.px) * scale) / (rangeX || 1)
+    const dy = ((e.clientY - drag.current.py) * scale) / (rangeY || 1)
+    const clamp = (v: number) => Math.min(1, Math.max(0, v))
+    setCrop({
+      ...drag.current.crop,
+      x: rangeX ? clamp(drag.current.crop.x - dx) : 0.5,
+      y: rangeY ? clamp(drag.current.crop.y - dy) : 0.5,
+    })
+  }
+
+  return (
+    <div className="modal-backdrop">
+      <div className="modal">
+        <h2>調整大頭貼</h2>
+        <canvas
+          ref={canvas}
+          width={512}
+          height={512}
+          className="crop-canvas"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            drag.current = { px: e.clientX, py: e.clientY, crop }
+          }}
+          onPointerMove={onPointerMove}
+          onPointerUp={() => (drag.current = null)}
+          onPointerCancel={() => (drag.current = null)}
+        />
+        <p className="hint">拖曳照片調整位置</p>
+        <label className="field">
+          <span>縮放</span>
+          <input
+            type="range"
+            min={1}
+            max={3}
+            step={0.01}
+            value={crop.zoom}
+            onChange={(e) => setCrop({ ...crop, zoom: Number(e.target.value) })}
+          />
+        </label>
+        <div className="row">
+          <button className="button secondary" disabled={busy} onClick={onCancel}>
+            取消
+          </button>
+          <button className="button primary" disabled={busy} onClick={() => onSave(crop)}>
+            {busy ? '上傳中…' : '使用這張'}
+          </button>
+        </div>
+      </div>
+    </div>
   )
 }

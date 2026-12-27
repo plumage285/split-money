@@ -6,6 +6,7 @@ import { startSync, stopSync } from './data/sync'
 import { takeRedirect } from './lib/invite'
 import AuthCallbackPage from './pages/AuthCallbackPage'
 import FriendsPage from './pages/FriendsPage'
+import FriendDetailPage from './pages/FriendDetailPage'
 import ExpenseFormPage from './pages/ExpenseFormPage'
 import GroupPage from './pages/GroupPage'
 import GroupSettingsPage from './pages/GroupSettingsPage'
@@ -72,6 +73,7 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/groups/:groupId/repayments/:repaymentId" element={<RepaymentFormPage />} />
           <Route path="/join/:token" element={<JoinPage />} />
           <Route path="/friends" element={<FriendsPage />} />
+          <Route path="/friends/:personId" element={<FriendDetailPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/family" element={<FamilyPage />} />
           <Route path="*" element={<Navigate to="/groups" replace />} />
