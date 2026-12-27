@@ -193,3 +193,21 @@ export async function discardFailed(id: number) {
   await db.outbox.delete(id)
   sync()
 }
+
+/** 封存：所有結算單位都結清才可以（SPEC 5.10、6.8） */
+export async function archiveGroup(groupId: string) {
+  await callOnline('archive_group', { p_group_id: groupId })
+  await sync()
+}
+
+/** 解除封存：用來救誤觸，沒有限制 */
+export async function unarchiveGroup(groupId: string) {
+  await callOnline('unarchive_group', { p_group_id: groupId })
+  await sync()
+}
+
+/** 建立者移除淨額為 0 的成員（SPEC 5.9） */
+export async function removeGroupMember(groupId: string, personId: string) {
+  await callOnline('remove_group_member', { p_group_id: groupId, p_person_id: personId })
+  await sync()
+}

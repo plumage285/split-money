@@ -13,7 +13,7 @@ import {
   type ExpenseView,
 } from '../data/hooks'
 import { saveRepayment } from '../data/ledgerMutations'
-import { discardFailed } from '../data/mutations'
+import { archiveGroup, discardFailed, unarchiveGroup } from '../data/mutations'
 import type { Transfer } from '../domain/settlement'
 import { describeActivity } from '../lib/activityText'
 import { categoryOf } from '../lib/categories'
@@ -54,6 +54,22 @@ export default function GroupPage() {
   const myShare = me ? (ledger.share[me] ?? 0) : 0
   const myNet = me ? (ledger.balances[me] ?? 0) : 0
 
+  // 每個結算單位都是 0 就算結清（SPEC 6.8），家庭內部不需要另外記錄
+  const settled = ledger.settlement.external.length === 0
+
+  const runOnline = async (action: () => Promise<void>) => {
+    try {
+      await action()
+    } catch (e) {
+      alert(describeError((e as Error).message))
+    }
+  }
+
+  const archive = () => {
+    if (!confirm(`封存「${group.name}」？封存後只能查看，需要時可以解除封存。`)) return
+    runOnline(() => archiveGroup(group.id))
+  }
+
   const markPaid = async (t: Transfer) => {
     if (
       !confirm(
@@ -84,7 +100,14 @@ export default function GroupPage() {
         </Link>
       </header>
 
-      {archived && <p className="notice">這個群組已封存，只能查看。</p>}
+      {archived && (
+        <div className="notice row">
+          <span className="grow">這個群組已封存，只能查看。</span>
+          <button className="link-button" onClick={() => runOnline(() => unarchiveGroup(group.id))}>
+            解除封存
+          </button>
+        </div>
+      )}
 
       {failed.map((f) => (
         <div key={f.id} className="alert">
@@ -120,10 +143,17 @@ export default function GroupPage() {
 
       <div className="card">
         <h2>結算建議</h2>
-        {ledger.settlement.external.length === 0 ? (
-          <p className="hint">
-            {hasRecords ? '大家都結清了 🎉' : '新增帳款後，這裡會算出誰該給誰多少錢。'}
-          </p>
+        {settled ? (
+          <>
+            <p className="hint">
+              {hasRecords ? '大家都結清了 🎉' : '新增帳款後，這裡會算出誰該給誰多少錢。'}
+            </p>
+            {hasRecords && !archived && (
+              <button className="button secondary" onClick={archive}>
+                封存群組
+              </button>
+            )}
+          </>
         ) : (
           <ul className="transfer-list">
             {ledger.settlement.external.map((t, i) => (

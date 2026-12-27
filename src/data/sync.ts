@@ -272,6 +272,12 @@ async function pull(full = false): Promise<void> {
   await db.transaction('rw', db.tables, async () => {
     await db.persons.bulkPut(result.persons.map(toPerson))
     await db.groups.bulkPut(result.groups.map(toGroup))
+    // 成員名單是完整的：沒有待上傳操作的群組直接整批取代，才能移除已經離開的成員
+    const pendingMemberGroups = new Set(
+      (await db.outbox.toArray()).map((o) => o.groupId).filter(Boolean) as string[],
+    )
+    const replaceable = result.group_ids.filter((id) => !pendingMemberGroups.has(id))
+    await db.groupMembers.where('groupId').anyOf(replaceable).delete()
     await db.groupMembers.bulkPut(result.group_members.map(toMember))
 
     const skip = await pendingTargetIds()

@@ -7,6 +7,7 @@ import { setGroupFamily } from '../data/familyMutations'
 import {
   useGroup,
   useGroupFamilies,
+  useGroupLedger,
   useGroupMembers,
   useGroupOutbox,
   useMyPersonId,
@@ -18,6 +19,7 @@ import {
   discardFailed,
   leaveGroup,
   regenerateInvite,
+  removeGroupMember,
   renameGroup,
   type NewMember,
 } from '../data/mutations'
@@ -31,6 +33,7 @@ export default function GroupSettingsPage() {
   const group = useGroup(groupId)
   const members = useGroupMembers(groupId)
   const outbox = useGroupOutbox(groupId)
+  const ledger = useGroupLedger(groupId)?.ledger
   const me = useMyPersonId()
   const [adding, setAdding] = useState(false)
   const [newMembers, setNewMembers] = useState<NewMember[]>([])
@@ -64,6 +67,16 @@ export default function GroupSettingsPage() {
     await navigator.clipboard.writeText(url)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
+  }
+
+  const isCreator = group.creatorPersonId === me
+  const remove = async (personId: string, name: string) => {
+    if (!confirm(`把 ${name} 移出群組？原本的紀錄會保留。`)) return
+    try {
+      await removeGroupMember(group.id, personId)
+    } catch (e) {
+      alert(describeError((e as Error).message))
+    }
   }
 
   const confirmAdd = async () => {
@@ -122,9 +135,22 @@ export default function GroupSettingsPage() {
               </span>
               {!m.userId && <span className="tag">虛擬</span>}
               {m.pending && <span className="hint">待同步</span>}
+              {isCreator && m.id !== me && !m.pending && !group.archivedAt && (
+                <button
+                  className="link-button danger"
+                  disabled={(ledger?.balances[m.id] ?? 0) !== 0}
+                  title={(ledger?.balances[m.id] ?? 0) !== 0 ? '結清後才能移除' : undefined}
+                  onClick={() => remove(m.id, m.displayName)}
+                >
+                  移除
+                </button>
+              )}
             </li>
           ))}
         </ul>
+        {isCreator && !group.archivedAt && (
+          <p className="hint">還有待收或待付金額的成員，要結清後才能移除。</p>
+        )}
 
         {!group.archivedAt &&
           (adding ? (
@@ -167,7 +193,7 @@ export default function GroupSettingsPage() {
         groupId={group.id}
         name={group.name}
         archived={Boolean(group.archivedAt)}
-        isCreator={group.creatorPersonId === me}
+        isCreator={isCreator}
         onRemoved={() => navigate('/groups', { replace: true })}
       />
     </section>

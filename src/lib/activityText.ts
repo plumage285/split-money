@@ -85,6 +85,12 @@ export function describeActivity(
       return { summary: `${d.name} 認領了虛擬成員「${d.virtual_name}」`, details: [] }
     case 'member_left':
       return { summary: `${d.name} 退出了群組`, details: [] }
+    case 'member_removed':
+      return { summary: `${actor} 把 ${d.name} 移出了群組`, details: [] }
+    case 'group_archived':
+      return { summary: `${actor} 封存了群組`, details: [] }
+    case 'group_unarchived':
+      return { summary: `${actor} 解除了群組的封存`, details: [] }
     case 'family_mode_on':
       return { summary: `${actor} 開啟了「${d.family}」的家庭模式`, details: [] }
     case 'family_mode_off':
