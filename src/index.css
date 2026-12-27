@@ -475,3 +475,14 @@ h2 {
   text-align: center;
   font-size: 0.875rem;
 }
+
+.button.danger {
+  background: var(--surface);
+  color: var(--negative);
+  border: 1px solid #fecaca;
+  margin-top: 8px;
+}
+
+.card .button + .button {
+  margin-top: 8px;
+}

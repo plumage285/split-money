@@ -1,3 +1,4 @@
+import { supabase } from '../lib/supabase'
 import { db, getMeta, type PersonRow } from './db'
 import { sync } from './sync'
 
@@ -130,6 +131,55 @@ export async function regenerateInvite(groupId: string) {
       status: 'pending',
     })
   })
+  sync()
+}
+
+/** 改群組名稱，離線也可以（SPEC 5.9） */
+export async function renameGroup(groupId: string, name: string) {
+  const trimmed = name.trim()
+  await db.transaction('rw', db.groups, db.outbox, async () => {
+    await db.groups.update(groupId, { name: trimmed })
+    await db.outbox.add({
+      op: 'rename_group',
+      args: { p_group_id: groupId, p_name: trimmed },
+      groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+}
+
+async function removeGroupLocally(groupId: string) {
+  await db.transaction('rw', db.groups, db.groupMembers, db.outbox, async () => {
+    await db.groups.delete(groupId)
+    await db.groupMembers.where('groupId').equals(groupId).delete()
+    await db.outbox.where('groupId').equals(groupId).delete()
+  })
+}
+
+/** 刪除和退出需要伺服器確認，只能在線上進行 */
+async function callOnline(fn: string, args: Record<string, unknown>) {
+  if (!navigator.onLine) throw new Error('需要連上網路才能進行這個操作')
+  const { error } = await supabase.rpc(fn, args)
+  if (error) throw new Error(error.message)
+}
+
+/** 刪除群組：只有建立者可以（SPEC 5.9） */
+export async function deleteGroup(groupId: string) {
+  const neverSynced = (await db.outbox.where('groupId').equals(groupId).toArray()).some(
+    (o) => o.op === 'create_group',
+  )
+  // 還沒上傳過的群組，伺服器上沒有資料，直接刪掉本機的就好
+  if (!neverSynced) await callOnline('delete_group', { p_group_id: groupId })
+  await removeGroupLocally(groupId)
+  sync()
+}
+
+/** 退出群組：建立者不能退出（SPEC 5.9） */
+export async function leaveGroup(groupId: string) {
+  await callOnline('leave_group', { p_group_id: groupId })
+  await removeGroupLocally(groupId)
   sync()
 }
 

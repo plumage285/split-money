@@ -34,7 +34,7 @@ export interface GroupMemberRow {
   pending?: boolean
 }
 
-export type OutboxOp = 'create_group' | 'add_group_members' | 'regenerate_invite'
+export type OutboxOp = 'create_group' | 'add_group_members' | 'regenerate_invite' | 'rename_group'
 
 export interface OutboxItem {
   id?: number

@@ -182,6 +182,61 @@ begin
     = '00000000-0000-4000-8000-0000000000c2', '小明應指向丙';
 end $$;
 
+-- ---------- 改名、退出、刪除 ----------
+set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000b1", "role": "authenticated"}';
+
+do $$
+begin
+  -- 任何成員都能改名
+  perform public.rename_group('00000000-0000-4000-8000-000000000f01', '  改過的名字 ');
+  assert (select name from public.groups where id = '00000000-0000-4000-8000-000000000f01') = '改過的名字',
+    '乙應該能改名';
+
+  -- 只有建立者能刪除
+  begin
+    perform public.delete_group('00000000-0000-4000-8000-000000000f01');
+    raise exception 'expected not_creator';
+  exception when others then
+    if sqlerrm <> 'not_creator' then raise; end if;
+  end;
+end $$;
+
+set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000c1", "role": "authenticated"}';
+
+do $$
+begin
+  perform public.leave_group('00000000-0000-4000-8000-000000000f01');
+  perform public.leave_group('00000000-0000-4000-8000-000000000f01'); -- 重送不會出錯
+  assert not exists (select 1 from public.groups where id = '00000000-0000-4000-8000-000000000f01'),
+    '丙退出後不應該看到群組';
+end $$;
+
+set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000a1", "role": "authenticated"}';
+
+do $$
+declare n int;
+begin
+  -- 丙退出後，由同名的虛擬成員取代
+  select count(*) into n
+  from public.group_members gm join public.persons p on p.id = gm.person_id
+  where gm.group_id = '00000000-0000-4000-8000-000000000f01'
+    and p.user_id is null and p.display_name = '測試丙';
+  assert n = 1, '丙應該被同名的虛擬成員取代';
+
+  -- 建立者不能退出
+  begin
+    perform public.leave_group('00000000-0000-4000-8000-000000000f01');
+    raise exception 'expected creator_cannot_leave';
+  exception when others then
+    if sqlerrm <> 'creator_cannot_leave' then raise; end if;
+  end;
+
+  perform public.delete_group('00000000-0000-4000-8000-000000000f01');
+  perform public.delete_group('00000000-0000-4000-8000-000000000f01'); -- 重送不會出錯
+  assert not exists (select 1 from public.groups where id = '00000000-0000-4000-8000-000000000f01'),
+    '群組應該已刪除';
+end $$;
+
 -- ---------- 未登入：什麼都讀不到 ----------
 reset role;
 set local role anon;
