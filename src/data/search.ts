@@ -8,6 +8,10 @@ export interface PersonSearchResult {
   avatarUrl: string | null
   isVirtual: boolean
   sharedGroup: boolean
+  /** 和我同一個家庭 */
+  sameFamily: boolean
+  /** 已經屬於某個家庭（加入家庭時不能選） */
+  inFamily: boolean
 }
 
 interface ServerResult {
@@ -16,6 +20,8 @@ interface ServerResult {
   avatar_url: string | null
   is_virtual: boolean
   shared_group: boolean
+  same_family: boolean
+  in_family: boolean
 }
 
 /**
@@ -43,12 +49,26 @@ export async function searchPeople(query: string): Promise<{
           avatarUrl: r.avatar_url,
           isVirtual: r.is_virtual,
           sharedGroup: r.shared_group,
+          sameFamily: r.same_family,
+          inFamily: r.in_family,
         })),
       }
     }
   }
 
   const me = await getMeta<string>('me')
+  const familyIds = new Set((await db.familyMembers.toArray()).map((m) => m.personId))
+  const myFamily = (
+    await db.familyMembers
+      .where('personId')
+      .equals(me ?? '')
+      .first()
+  )?.familyId
+  const sameFamilyIds = new Set(
+    myFamily
+      ? (await db.familyMembers.where('familyId').equals(myFamily).toArray()).map((m) => m.personId)
+      : [],
+  )
   const lower = q.toLowerCase()
   const persons = await db.persons
     .filter((p) => p.id !== me && !p.mergedInto && p.displayName.toLowerCase().includes(lower))
@@ -56,13 +76,18 @@ export async function searchPeople(query: string): Promise<{
     .toArray()
   return {
     offline: true,
-    results: persons.map((p) => ({
-      id: p.id,
-      userId: p.userId,
-      displayName: p.displayName,
-      avatarUrl: p.avatarUrl,
-      isVirtual: !p.userId,
-      sharedGroup: true,
-    })),
+    results: persons
+      .map((p) => ({
+        id: p.id,
+        userId: p.userId,
+        displayName: p.displayName,
+        avatarUrl: p.avatarUrl,
+        isVirtual: !p.userId,
+        sharedGroup: true,
+        sameFamily: sameFamilyIds.has(p.id),
+        inFamily: familyIds.has(p.id),
+      }))
+      // 同家庭排前面（SPEC 5.3）
+      .sort((a, b) => Number(b.sameFamily) - Number(a.sameFamily)),
   }
 }

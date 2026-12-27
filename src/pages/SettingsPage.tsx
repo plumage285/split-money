@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { clearLocalData } from '../data/db'
 import { stopSync } from '../data/sync'
@@ -45,7 +46,15 @@ export default function SettingsPage() {
           <span className="profile-name">{profile.display_name}</span>
         </div>
       )}
-      <p className="empty">修改大頭貼、顯示名稱和家庭設定會在之後的版本加入。</p>
+      <ul className="list card">
+        <li>
+          <Link className="list-item" to="/settings/family">
+            <span className="grow">家庭</span>
+            <span className="muted">›</span>
+          </Link>
+        </li>
+      </ul>
+      <p className="empty">修改大頭貼和顯示名稱會在之後的版本加入。</p>
       <button className="button secondary" onClick={signOut}>
         登出
       </button>

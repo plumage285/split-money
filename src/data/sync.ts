@@ -95,6 +95,25 @@ interface ServerActivity {
   created_at: string
 }
 
+interface ServerFamily {
+  id: string
+  name: string
+  head_person_id: string
+}
+
+interface ServerFamilyMember {
+  family_id: string
+  person_id: string
+  added_at: string
+}
+
+interface ServerGroupFamilySetting {
+  group_id: string
+  family_id: string
+  enabled: boolean
+  head_person_id: string | null
+}
+
 interface PullResult {
   server_time: string
   me: string
@@ -106,6 +125,9 @@ interface PullResult {
   expense_splits?: ServerSplit[]
   repayments?: ServerRepayment[]
   activities?: ServerActivity[]
+  families?: ServerFamily[]
+  family_members?: ServerFamilyMember[]
+  group_family_settings?: ServerGroupFamilySetting[]
 }
 
 const toPerson = (p: ServerPerson): PersonRow => ({
@@ -268,6 +290,35 @@ async function pull(full = false): Promise<void> {
       (result.repayments ?? []).filter((r) => !skip.has(r.id)).map(toRepayment),
     )
     await db.activities.bulkPut((result.activities ?? []).map(toActivity))
+
+    // 家庭資料每次完整回傳，直接整批取代
+    await Promise.all([
+      db.families.clear(),
+      db.familyMembers.clear(),
+      db.groupFamilySettings.clear(),
+    ])
+    await db.families.bulkPut(
+      (result.families ?? []).map((f) => ({
+        id: f.id,
+        name: f.name,
+        headPersonId: f.head_person_id,
+      })),
+    )
+    await db.familyMembers.bulkPut(
+      (result.family_members ?? []).map((m) => ({
+        familyId: m.family_id,
+        personId: m.person_id,
+        addedAt: m.added_at,
+      })),
+    )
+    await db.groupFamilySettings.bulkPut(
+      (result.group_family_settings ?? []).map((g) => ({
+        groupId: g.group_id,
+        familyId: g.family_id,
+        enabled: g.enabled,
+        headPersonId: g.head_person_id,
+      })),
+    )
 
     // 移除已經不在的群組（被移除、自行退出）；還沒同步的本機群組保留
     const pendingGroupIds = new Set(

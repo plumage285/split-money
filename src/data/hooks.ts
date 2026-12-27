@@ -1,7 +1,16 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useSyncExternalStore } from 'react'
 import { buildLedger } from '../domain/ledger'
-import { db, getMeta, type ActivityRow, type ExpenseRow, type GroupRow, type PersonRow } from './db'
+import type { Family } from '../domain/settlement'
+import {
+  db,
+  getMeta,
+  type ActivityRow,
+  type ExpenseRow,
+  type FamilyRow,
+  type GroupRow,
+  type PersonRow,
+} from './db'
 import { getSyncStatus, subscribeSyncStatus } from './sync'
 
 export function useSyncStatus() {
@@ -77,6 +86,23 @@ export interface ExpenseView extends ExpenseRow {
   splits: Record<string, number>
 }
 
+/** 這個群組中開啟家庭模式的家庭，給結算用（SPEC 6.4） */
+async function loadGroupFamilies(groupId: string): Promise<Family[]> {
+  const settings = await db.groupFamilySettings.where('groupId').equals(groupId).toArray()
+  const result: Family[] = []
+  for (const s of settings.filter((s) => s.enabled)) {
+    const family = await db.families.get(s.familyId)
+    if (!family) continue
+    const members = await db.familyMembers.where('familyId').equals(s.familyId).toArray()
+    result.push({
+      id: family.id,
+      memberIds: members.map((m) => m.personId),
+      headId: s.headPersonId ?? family.headPersonId,
+    })
+  }
+  return result
+}
+
 async function loadGroupLedger(groupId: string, memberIds: string[]) {
   const expenses = (await db.expenses.where('groupId').equals(groupId).toArray()).filter(
     (e) => !e.deletedAt,
@@ -98,7 +124,7 @@ async function loadGroupLedger(groupId: string, memberIds: string[]) {
   return {
     expenses: views,
     repayments,
-    ledger: buildLedger(memberIds, views, repayments),
+    ledger: buildLedger(memberIds, views, repayments, await loadGroupFamilies(groupId)),
   }
 }
 
@@ -165,4 +191,67 @@ export function useRepayment(repaymentId: string | undefined) {
     async () => (repaymentId ? ((await db.repayments.get(repaymentId)) ?? null) : undefined),
     [repaymentId],
   )
+}
+
+export interface FamilyView extends FamilyRow {
+  members: PersonRow[]
+}
+
+async function loadFamily(familyId: string): Promise<FamilyView | null> {
+  const family = await db.families.get(familyId)
+  if (!family) return null
+  const rows = (await db.familyMembers.where('familyId').equals(familyId).toArray()).sort((a, b) =>
+    a.addedAt.localeCompare(b.addedAt),
+  )
+  const persons = await db.persons.bulkGet(rows.map((r) => r.personId))
+  return { ...family, members: persons.filter((p): p is PersonRow => Boolean(p)) }
+}
+
+/** 我的家庭；沒有家庭時是 null（SPEC 5.11） */
+export function useMyFamily(): FamilyView | null | undefined {
+  return useLiveQuery(async () => {
+    const me = await getMeta<string>('me')
+    const row = me ? await db.familyMembers.where('personId').equals(me).first() : undefined
+    return row ? loadFamily(row.familyId) : null
+  })
+}
+
+export interface GroupFamilyView {
+  family: FamilyView
+  /** 在這個群組中的家庭成員 */
+  inGroup: PersonRow[]
+  enabled: boolean
+  /** 群組內另外設定的戶長；null 代表用家庭的戶長 */
+  headOverride: string | null
+  /** 實際的代表人 */
+  effectiveHeadId: string
+}
+
+/** 群組中有成員的家庭，以及各自的家庭模式設定（SPEC 5.9） */
+export function useGroupFamilies(groupId: string | undefined): GroupFamilyView[] | undefined {
+  return useLiveQuery(async () => {
+    if (!groupId) return []
+    const memberIds = new Set(await activeMemberIds(groupId))
+    const familyIds = new Set(
+      (await db.familyMembers.toArray())
+        .filter((m) => memberIds.has(m.personId))
+        .map((m) => m.familyId),
+    )
+    const result: GroupFamilyView[] = []
+    for (const familyId of familyIds) {
+      const family = await loadFamily(familyId)
+      if (!family) continue
+      const setting = await db.groupFamilySettings.get([groupId, familyId])
+      const inGroup = family.members.filter((m) => memberIds.has(m.id))
+      const preferred = setting?.headPersonId ?? family.headPersonId
+      result.push({
+        family,
+        inGroup,
+        enabled: setting?.enabled ?? false,
+        headOverride: setting?.headPersonId ?? null,
+        effectiveHeadId: inGroup.some((m) => m.id === preferred) ? preferred : inGroup[0].id,
+      })
+    }
+    return result.sort((a, b) => a.family.name.localeCompare(b.family.name))
+  }, [groupId])
 }

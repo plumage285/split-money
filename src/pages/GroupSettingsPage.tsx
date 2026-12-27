@@ -3,7 +3,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import Avatar from '../components/Avatar'
 import MemberPicker from '../components/MemberPicker'
 import SyncBadge from '../components/SyncBadge'
-import { useGroup, useGroupMembers, useGroupOutbox, useMyPersonId } from '../data/hooks'
+import { setGroupFamily } from '../data/familyMutations'
+import {
+  useGroup,
+  useGroupFamilies,
+  useGroupMembers,
+  useGroupOutbox,
+  useMyPersonId,
+  type GroupFamilyView,
+} from '../data/hooks'
 import {
   addGroupMembers,
   deleteGroup,
@@ -13,7 +21,7 @@ import {
   renameGroup,
   type NewMember,
 } from '../data/mutations'
-import { errorText } from '../lib/errors'
+import { describeError, errorText } from '../lib/errors'
 import { inviteUrl } from '../lib/invite'
 
 /** 群組的成員、邀請與設定 */
@@ -153,6 +161,8 @@ export default function GroupSettingsPage() {
           ))}
       </div>
 
+      <FamilyModes groupId={group.id} me={me} archived={Boolean(group.archivedAt)} />
+
       <GroupSettings
         groupId={group.id}
         name={group.name}
@@ -257,6 +267,103 @@ function GroupSettings({
           : '帳款結清後才能退出。退出後，你在這個群組的紀錄會保留在一位同名的虛擬成員名下。'}
       </p>
       {error && <p className="notice">{error}</p>}
+    </div>
+  )
+}
+
+/** 群組內的家庭模式（SPEC 5.9、6.4）：只有該家庭的成員可以修改 */
+function FamilyModes({
+  groupId,
+  me,
+  archived,
+}: {
+  groupId: string
+  me: string | undefined
+  archived: boolean
+}) {
+  const families = useGroupFamilies(groupId)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  if (!families) return null
+
+  const update = async (f: GroupFamilyView, enabled: boolean, head: string | null) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await setGroupFamily(groupId, f.family.id, enabled, head)
+    } catch (e) {
+      setError(describeError((e as Error).message))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="card">
+      <h2>家庭模式</h2>
+      <p className="hint">
+        開啟後，這個家庭在群組裡合併成一個單位結算，由戶長代表付款或收款，家庭內部再和戶長算清楚。
+      </p>
+      {error && <p className="notice error">{error}</p>}
+      {families.length === 0 && (
+        <p className="hint">
+          群組裡還沒有人設定家庭，可以到 <Link to="/settings/family">設定 → 家庭</Link> 建立。
+        </p>
+      )}
+      <ul className="list">
+        {families.map((f) => {
+          const mine = f.family.members.some((m) => m.id === me)
+          const editable = mine && !archived && !busy
+          const headName = f.inGroup.find((m) => m.id === f.effectiveHeadId)?.displayName
+          const globalHead = f.family.members.find((m) => m.id === f.family.headPersonId)
+          const globalHeadInGroup = f.inGroup.some((m) => m.id === f.family.headPersonId)
+          return (
+            <li key={f.family.id} className="family-mode">
+              <label className="row">
+                <span className="grow">
+                  <strong>{f.family.name}</strong>
+                  <span className="hint block">
+                    {f.inGroup.map((m) => m.displayName).join('、')}
+                  </span>
+                </span>
+                <input
+                  type="checkbox"
+                  className="switch"
+                  checked={f.enabled}
+                  disabled={!editable}
+                  onChange={(e) => update(f, e.target.checked, f.headOverride)}
+                />
+              </label>
+              {f.enabled &&
+                (editable && f.inGroup.length > 1 ? (
+                  <label className="field">
+                    <span>這個群組的戶長</span>
+                    <select
+                      className="input"
+                      value={f.headOverride ?? ''}
+                      onChange={(e) => update(f, true, e.target.value || null)}
+                    >
+                      <option value="">
+                        {globalHeadInGroup
+                          ? `跟家庭設定相同（${globalHead?.displayName}）`
+                          : `跟家庭設定相同（${globalHead?.displayName} 不在群組，由 ${headName} 代表）`}
+                      </option>
+                      {f.inGroup.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.displayName}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : (
+                  <p className="hint">戶長：{headName}</p>
+                ))}
+              {!mine && <p className="hint">只有這個家庭的成員可以修改。</p>}
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

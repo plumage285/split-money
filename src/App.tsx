@@ -16,6 +16,7 @@ import LoginPage from './pages/LoginPage'
 import NewGroupPage from './pages/NewGroupPage'
 import RepaymentFormPage from './pages/RepaymentFormPage'
 import SettingsPage from './pages/SettingsPage'
+import FamilyPage from './pages/FamilyPage'
 
 const tabs = [
   { to: '/groups', label: '群組', icon: '👥' },
@@ -72,6 +73,7 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/join/:token" element={<JoinPage />} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings/family" element={<FamilyPage />} />
           <Route path="*" element={<Navigate to="/groups" replace />} />
         </Routes>
       </main>

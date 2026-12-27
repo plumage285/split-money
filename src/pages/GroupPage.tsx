@@ -138,6 +138,17 @@ export default function GroupPage() {
             ))}
           </ul>
         )}
+        {ledger.settlement.internal.length > 0 && (
+          <>
+            <h3 className="subheading">家庭內部</h3>
+            <ul className="transfer-list">
+              {ledger.settlement.internal.map((t, i) => (
+                <TransferRow key={i} transfer={t} persons={persons} me={me} currency={currency} />
+              ))}
+            </ul>
+            <p className="hint">家庭內部和戶長之間的金額，請自行結清，不需要記錄還款。</p>
+          </>
+        )}
         {!archived && (
           <Link className="link-button" to={`/groups/${group.id}/repayments/new`}>
             手動記錄還款

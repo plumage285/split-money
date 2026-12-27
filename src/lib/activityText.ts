@@ -85,6 +85,12 @@ export function describeActivity(
       return { summary: `${d.name} 認領了虛擬成員「${d.virtual_name}」`, details: [] }
     case 'member_left':
       return { summary: `${d.name} 退出了群組`, details: [] }
+    case 'family_mode_on':
+      return { summary: `${actor} 開啟了「${d.family}」的家庭模式`, details: [] }
+    case 'family_mode_off':
+      return { summary: `${actor} 關閉了「${d.family}」的家庭模式`, details: [] }
+    case 'family_head_changed':
+      return { summary: `${actor} 把「${d.family}」在這個群組的戶長設為 ${d.head}`, details: [] }
     case 'expense_created':
       return { summary: `${actor} 新增了帳款「${d.title}」${money(d.amount)}`, details: [] }
     case 'expense_updated':

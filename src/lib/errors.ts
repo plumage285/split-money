@@ -10,6 +10,12 @@ export const errorText: Record<string, string> = {
   invalid_splits: '分攤金額有誤',
   invalid_person: '有成員已經不在群組中',
   deleted: '這筆紀錄已經被刪除',
+  already_in_family: '這個人已經屬於別的家庭，一個人只能在一個家庭',
+  not_family_member: '只有這個家庭的成員可以修改家庭設定',
+  family_not_found: '找不到這個家庭',
+  invalid_head: '戶長必須是這個家庭的成員，而且在群組中',
+  claimant_in_other_family: '這位虛擬成員屬於別的家庭，你要先退出自己的家庭才能認領',
+  person_not_found: '找不到這個人',
 }
 
 export function describeError(code: string | undefined) {

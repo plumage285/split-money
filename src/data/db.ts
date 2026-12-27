@@ -82,6 +82,26 @@ export interface ActivityRow {
   createdAt: string
 }
 
+export interface FamilyRow {
+  id: string
+  name: string
+  headPersonId: string
+}
+
+export interface FamilyMemberRow {
+  familyId: string
+  personId: string
+  addedAt: string
+}
+
+export interface GroupFamilySettingRow {
+  groupId: string
+  familyId: string
+  enabled: boolean
+  /** null 代表使用家庭的戶長 */
+  headPersonId: string | null
+}
+
 export type OutboxOp =
   | 'create_group'
   | 'add_group_members'
@@ -118,6 +138,9 @@ export const db = new Dexie('split-money') as Dexie & {
   expenseSplits: Table<ExpenseSplitRow, [string, string]>
   repayments: EntityTable<RepaymentRow, 'id'>
   activities: EntityTable<ActivityRow, 'id'>
+  families: EntityTable<FamilyRow, 'id'>
+  familyMembers: Table<FamilyMemberRow, [string, string]>
+  groupFamilySettings: Table<GroupFamilySettingRow, [string, string]>
 }
 
 db.version(1).stores({
@@ -135,6 +158,12 @@ db.version(2).stores({
   activities: 'id, groupId',
 })
 
+db.version(3).stores({
+  families: 'id',
+  familyMembers: '[familyId+personId], familyId, personId',
+  groupFamilySettings: '[groupId+familyId], groupId',
+})
+
 /** 帳款、還款、動態這幾張表，刪除群組時要一起清掉 */
 export const ledgerTables = () => [db.expenses, db.expenseSplits, db.repayments, db.activities]
 
@@ -146,6 +175,7 @@ export async function deleteGroupData(groupId: string) {
   await db.repayments.where('groupId').equals(groupId).delete()
   await db.activities.where('groupId').equals(groupId).delete()
   await db.groupMembers.where('groupId').equals(groupId).delete()
+  await db.groupFamilySettings.where('groupId').equals(groupId).delete()
   await db.groups.delete(groupId)
 }
 

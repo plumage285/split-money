@@ -123,7 +123,11 @@ export default function MemberPicker({
                   <Avatar name={r.displayName} url={r.avatarUrl} size={32} />
                   <span className="grow">{r.displayName}</span>
                   {r.isVirtual && <span className="tag">虛擬</span>}
-                  {r.sharedGroup && !r.isVirtual && <span className="tag">曾同群組</span>}
+                  {r.sameFamily ? (
+                    <span className="tag family">同家庭</span>
+                  ) : (
+                    r.sharedGroup && !r.isVirtual && <span className="tag">曾同群組</span>
+                  )}
                   {taken && <span className="hint">名稱已在群組中</span>}
                 </button>
               </li>
