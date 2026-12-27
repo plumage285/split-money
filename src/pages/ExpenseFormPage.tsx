@@ -10,9 +10,11 @@ import {
   type MemberView,
 } from '../data/hooks'
 import { deleteExpense, saveExpense } from '../data/ledgerMutations'
-import { splitEvenly } from '../domain/settlement'
+import { convertAmount, splitEvenly } from '../domain/settlement'
+import { rateBetween, useRates } from '../data/rates'
 import type { GroupRow } from '../data/db'
 import { CATEGORIES } from '../lib/categories'
+import { CURRENCIES } from '../lib/currencies'
 import { formatMoney, fromLocalInput, toLocalInput } from '../lib/format'
 
 /** 新增 / 編輯帳款（SPEC 5.6） */
@@ -46,7 +48,10 @@ function ExpenseForm({
   const memberIds = members.map((m) => m.id)
 
   const [title, setTitle] = useState(expense?.title ?? '')
-  const [amountText, setAmountText] = useState(expense ? String(expense.amount) : '')
+  const rates = useRates()
+  const [currency, setCurrency] = useState(expense?.currency ?? group.currency)
+  const [amountText, setAmountText] = useState(expense ? String(expense.amountOriginal) : '')
+  const [rateText, setRateText] = useState(expense ? String(expense.exchangeRate) : '1')
   const [category, setCategory] = useState(expense?.category ?? 'other')
   const [payer, setPayer] = useState(expense?.payerPersonId ?? me)
   // 預設全員均分（SPEC 5.6）
@@ -59,8 +64,20 @@ function ExpenseForm({
   const [note, setNote] = useState(expense?.note ?? '')
   const [saving, setSaving] = useState(false)
 
-  const amount = Number(amountText)
-  const validAmount = Number.isInteger(amount) && amount > 0
+  const foreign = currency !== group.currency
+  const suggestedRate = rateBetween(rates, currency, group.currency)
+  const original = Number(amountText)
+  const rate = foreign ? Number(rateText) : 1
+  const validInput = original > 0 && original < 1e12 && rate > 0
+  // 外幣換算成結算幣別，四捨五入到整數（SPEC 6.1）
+  const amount = validInput ? convertAmount(original, rate) : 0
+  const validAmount = amount > 0
+
+  const changeCurrency = (next: string) => {
+    setCurrency(next)
+    const r = rateBetween(rates, next, group.currency)
+    setRateText(next === group.currency ? '1' : r ? String(r) : '')
+  }
   // 依加入群組的順序分攤，餘數優先給付款人（SPEC 6.2）
   const ordered = memberIds.filter((id) => participants.includes(id))
   const splits = validAmount && ordered.length > 0 ? splitEvenly(amount, ordered, payer) : {}
@@ -77,8 +94,10 @@ function ExpenseForm({
       groupId: group.id,
       title,
       category,
+      amountOriginal: original,
+      currency,
+      exchangeRate: rate,
       amount,
-      currency: group.currency,
       payerPersonId: payer,
       occurredAt: fromLocalInput(occurredAt),
       note,
@@ -116,16 +135,73 @@ function ExpenseForm({
           />
         </label>
 
-        <label className="field">
-          <span>金額（{group.currency}）</span>
-          <input
-            className="input amount-input"
-            inputMode="numeric"
-            value={amountText}
-            placeholder="0"
-            onChange={(e) => setAmountText(e.target.value.replace(/\D/g, ''))}
-          />
-        </label>
+        <div className="field">
+          <span>金額</span>
+          <div className="amount-row">
+            <select
+              className="input currency-select"
+              value={currency}
+              aria-label="幣別"
+              onChange={(e) => changeCurrency(e.target.value)}
+            >
+              {currencyOptions(group.currency, currency).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <input
+              className="input amount-input"
+              inputMode="decimal"
+              value={amountText}
+              placeholder="0"
+              aria-label="金額"
+              onChange={(e) => setAmountText(sanitizeAmount(e.target.value))}
+            />
+          </div>
+
+          {foreign && (
+            <div className="rate-box">
+              <label className="rate-row">
+                <span>1 {currency} =</span>
+                <input
+                  className="input rate-input"
+                  inputMode="decimal"
+                  value={rateText}
+                  aria-label="匯率"
+                  onChange={(e) => setRateText(e.target.value.replace(/[^\d.]/g, ''))}
+                />
+                <span>{group.currency}</span>
+              </label>
+              {suggestedRate ? (
+                <p className="hint">
+                  {rates?.date} 的匯率是 {suggestedRate}
+                  {Number(rateText) !== suggestedRate && (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="link-button"
+                        onClick={() => setRateText(String(suggestedRate))}
+                      >
+                        使用這個匯率
+                      </button>
+                    </>
+                  )}
+                  <br />
+                  可以改成信用卡帳單上的實際匯率。匯率資料來源：ExchangeRate-API
+                </p>
+              ) : (
+                <p className="hint">目前沒有 {currency} 的匯率資料，請手動輸入。</p>
+              )}
+              {validAmount && (
+                <p className="converted">
+                  換算後 <strong>{formatMoney(amount, group.currency)}</strong>
+                </p>
+              )}
+            </div>
+          )}
+        </div>
 
         <div className="field">
           <span>分類</span>
@@ -226,4 +302,17 @@ function ExpenseForm({
       )}
     </section>
   )
+}
+
+/** 只保留數字和一個小數點，最多 2 位小數 */
+function sanitizeAmount(value: string) {
+  const cleaned = value.replace(/[^\d.]/g, '')
+  const [int, ...rest] = cleaned.split('.')
+  if (rest.length === 0) return int
+  return `${int}.${rest.join('').slice(0, 2)}`
+}
+
+/** 結算幣別排第一，其次是目前選的，再來是常用幣別 */
+function currencyOptions(groupCurrency: string, current: string) {
+  return [...new Set([groupCurrency, current, ...CURRENCIES.map((c) => c.code)])]
 }

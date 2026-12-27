@@ -18,7 +18,7 @@ import type { Transfer } from '../domain/settlement'
 import { describeActivity } from '../lib/activityText'
 import { categoryOf } from '../lib/categories'
 import { describeError } from '../lib/errors'
-import { formatDateTime, formatMoney } from '../lib/format'
+import { formatDateTime, formatMoney, formatOriginal } from '../lib/format'
 
 type Tab = 'records' | 'activities'
 
@@ -331,7 +331,10 @@ function ExpenseRecord({
         <span className="record-main">
           <span className="record-title">{e.title}</span>
           <span className="record-sub">
-            {payer} 付了 {formatMoney(e.amount, currency)}
+            {payer} 付了{' '}
+            {e.currency === currency
+              ? formatMoney(e.amount, currency)
+              : `${formatOriginal(e.amountOriginal, e.currency)}（${formatMoney(e.amount, currency)}）`}
             {e.pending && ' · 待同步'}
           </span>
         </span>

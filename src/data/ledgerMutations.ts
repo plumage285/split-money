@@ -9,9 +9,13 @@ export interface ExpenseInput {
   groupId: string
   title: string
   category: string
-  /** 結算幣別金額（整數）；外幣在階段 5 加入 */
-  amount: number
+  /** 原幣金額，可以有小數 */
+  amountOriginal: number
   currency: string
+  /** 1 單位原幣等於多少結算幣別，建立時鎖定（SPEC 7） */
+  exchangeRate: number
+  /** 結算幣別金額（整數） */
+  amount: number
   payerPersonId: string
   occurredAt: string
   note: string
@@ -30,9 +34,9 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
     groupId: input.groupId,
     title: input.title.trim(),
     category: input.category,
-    amountOriginal: input.amount,
+    amountOriginal: input.amountOriginal,
     currency: input.currency,
-    exchangeRate: 1,
+    exchangeRate: input.exchangeRate,
     amount: input.amount,
     payerPersonId: input.payerPersonId,
     occurredAt: input.occurredAt,

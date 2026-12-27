@@ -1,5 +1,6 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
+import { refreshRates } from './rates'
 import {
   db,
   deleteGroupData,
@@ -306,6 +307,7 @@ export function sync(): Promise<void> {
       try {
         const pushed = await push()
         await pull()
+        await refreshRates().catch(() => {})
         setStatus({ lastError: pushed ? null : '部分資料尚未上傳' })
       } catch (err) {
         setStatus({ lastError: err instanceof Error ? err.message : String(err) })

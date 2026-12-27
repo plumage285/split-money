@@ -53,8 +53,15 @@ export function describeActivity(
   const money = (v: unknown) => formatMoney(Number(v), currency)
   const changes = (d.changes ?? {}) as Record<string, { old: unknown; new: unknown }>
   const details = Object.entries(changes)
-    // 原幣金額和幣別在外幣功能加入前都跟著金額變，不重複列出
-    .filter(([field]) => field !== 'amount_original' && field !== 'currency')
+    // 結算幣別的帳款，原幣金額和金額相同，不重複列出
+    .filter(
+      ([field, c]) =>
+        !(
+          field === 'amount_original' &&
+          Number(c.old) === Number(changes.amount?.old) &&
+          Number(c.new) === Number(changes.amount?.new)
+        ),
+    )
     .map(
       ([field, c]) =>
         `${fieldLabels[field] ?? field}：${describeValue(field, c.old, currency)} → ${describeValue(field, c.new, currency)}`,

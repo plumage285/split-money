@@ -803,3 +803,40 @@ fieldset.plain {
 .borrowed {
   color: #c2410c;
 }
+
+/* ---------- 外幣 ---------- */
+
+.amount-row {
+  display: flex;
+  gap: 8px;
+}
+
+.currency-select {
+  width: 96px;
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.rate-box {
+  margin-top: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f3f4f6;
+}
+
+.rate-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.rate-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.converted {
+  margin: 8px 0 0;
+}

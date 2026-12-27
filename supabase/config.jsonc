@@ -470,6 +470,10 @@
   "functions": {
     "line-auth": {
       "verify_jwt": false
+    },
+    // 由排程呼叫；同一天只會真的抓一次，不需要驗證身份
+    "update-rates": {
+      "verify_jwt": false
     }
   },
 
