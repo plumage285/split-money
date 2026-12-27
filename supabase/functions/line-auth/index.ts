@@ -9,7 +9,18 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 const LINE_CHANNEL_ID = Deno.env.get('LINE_CHANNEL_ID')!
 const LINE_CHANNEL_SECRET = Deno.env.get('LINE_CHANNEL_SECRET')!
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
-const SERVICE_ROLE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+// 新版金鑰放在 SUPABASE_SECRET_KEYS（JSON），舊版是 SUPABASE_SERVICE_ROLE_KEY
+function readServiceKey(): string | undefined {
+  const legacy = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
+  if (legacy) return legacy
+  try {
+    const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}')
+    return keys.default ?? Object.values(keys)[0]
+  } catch {
+    return undefined
+  }
+}
+const SERVICE_ROLE_KEY = readServiceKey()!
 
 // 只接受這些回呼網址，避免授權碼被導到別的地方
 const ALLOWED_REDIRECT_URIS = new Set(
@@ -24,7 +35,7 @@ const MAX_NAME_LENGTH = 30
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
 }
 
 function json(body: unknown, status = 200) {
@@ -151,6 +162,12 @@ async function createSession(admin: SupabaseClient, email: string) {
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
+  // 健康檢查：只回報設定是否齊全，不回傳任何值
+  if (req.method === 'GET') {
+    return json({
+      configured: Boolean(LINE_CHANNEL_ID && LINE_CHANNEL_SECRET && SUPABASE_URL && SERVICE_ROLE_KEY),
+    })
+  }
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405)
 
   let body: { code?: string; redirectUri?: string; nonce?: string }
