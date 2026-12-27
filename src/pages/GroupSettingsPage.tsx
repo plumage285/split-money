@@ -337,7 +337,7 @@ function FamilyModes({
           群組裡還沒有人設定家庭，可以到 <Link to="/settings/family">設定 → 家庭</Link> 建立。
         </p>
       )}
-      <ul className="list">
+      <ul className="family-mode-list">
         {families.map((f) => {
           const mine = f.family.members.some((m) => m.id === me)
           const editable = mine && !archived && !busy
@@ -346,7 +346,7 @@ function FamilyModes({
           const globalHeadInGroup = f.inGroup.some((m) => m.id === f.family.headPersonId)
           return (
             <li key={f.family.id} className="family-mode">
-              <label className="row">
+              <label className="family-mode-head">
                 <span className="grow">
                   <strong>{f.family.name}</strong>
                   <span className="hint block">
