@@ -1,6 +1,9 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
+import { useAuth } from './auth/AuthProvider'
+import AuthCallbackPage from './pages/AuthCallbackPage'
 import FriendsPage from './pages/FriendsPage'
 import GroupsPage from './pages/GroupsPage'
+import LoginPage from './pages/LoginPage'
 import SettingsPage from './pages/SettingsPage'
 
 const tabs = [
@@ -10,11 +13,23 @@ const tabs = [
 ]
 
 export default function App() {
+  const { session, loading } = useAuth()
+
+  if (loading) return null
+
+  if (!session) {
+    return (
+      <Routes>
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route path="*" element={<LoginPage />} />
+      </Routes>
+    )
+  }
+
   return (
     <div className="app">
       <main className="content">
         <Routes>
-          <Route path="/" element={<Navigate to="/groups" replace />} />
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
