@@ -18,7 +18,7 @@ import type { Transfer } from '../domain/settlement'
 import { describeActivity } from '../lib/activityText'
 import { categoryOf } from '../lib/categories'
 import { describeError } from '../lib/errors'
-import { formatDate, formatDateTime, formatMoney, formatSigned } from '../lib/format'
+import { formatDateTime, formatMoney } from '../lib/format'
 
 type Tab = 'records' | 'activities'
 
@@ -248,60 +248,143 @@ function Records({
 
   if (items.length === 0) return <p className="empty">還沒有任何紀錄，按右下角新增第一筆帳款。</p>
 
+  // 依月份分組，每組上方顯示「2026年12月」
+  const months: { key: string; label: string; items: RecordItem[] }[] = []
+  for (const item of items) {
+    const d = new Date(item.at)
+    const key = `${d.getFullYear()}-${d.getMonth()}`
+    if (months.at(-1)?.key !== key) {
+      months.push({ key, label: `${d.getFullYear()}年${d.getMonth() + 1}月`, items: [] })
+    }
+    months.at(-1)!.items.push(item)
+  }
+
   return (
-    <ul className="list records">
-      {items.map((item) => {
-        if (item.kind === 'expense') {
-          const e = item.expense
-          const mine = me ? (e.payerPersonId === me ? e.amount : 0) - (e.splits[me] ?? 0) : 0
-          return (
-            <li key={e.id}>
-              <Link className="list-item" to={`/groups/${groupId}/expenses/${e.id}`}>
-                <span className="record-icon" aria-hidden="true">
-                  {categoryOf(e.category).icon}
-                </span>
-                <span className="grow">
-                  <span className="list-title">{e.title}</span>
-                  <span className="hint block">
-                    {nameOf(e.payerPersonId)} 付了 · {Object.keys(e.splits).length} 人分攤 ·{' '}
-                    {formatDate(e.occurredAt)}
-                    {e.pending && ' · 待同步'}
-                  </span>
-                </span>
-                <span className="align-right">
-                  <span className="amount block">{formatMoney(e.amount, currency)}</span>
-                  {mine !== 0 && (
-                    <span className={`hint block ${mine > 0 ? 'positive' : 'negative'}`}>
-                      {formatSigned(mine, currency)}
-                    </span>
-                  )}
-                </span>
-              </Link>
-            </li>
-          )
-        }
-        const r = item.repayment
-        return (
-          <li key={r.id}>
-            <Link className="list-item repayment" to={`/groups/${groupId}/repayments/${r.id}`}>
-              <span className="record-icon" aria-hidden="true">
-                💸
-              </span>
-              <span className="grow">
-                <span className="list-title">
-                  {nameOf(r.fromPersonId)} → {nameOf(r.toPersonId)}
-                </span>
-                <span className="hint block">
-                  還款 · {formatDate(r.occurredAt)}
-                  {r.pending && ' · 待同步'}
-                </span>
-              </span>
-              <span className="amount">{formatMoney(r.amount, currency)}</span>
-            </Link>
-          </li>
-        )
-      })}
-    </ul>
+    <div className="records">
+      {months.map((month) => (
+        <div key={month.key} className="record-month">
+          <h3 className="record-month-label">{month.label}</h3>
+          <ul className="record-list">
+            {month.items.map((item) =>
+              item.kind === 'expense' ? (
+                <ExpenseRecord
+                  key={item.expense.id}
+                  groupId={groupId}
+                  expense={item.expense}
+                  nameOf={nameOf}
+                  me={me}
+                  currency={currency}
+                />
+              ) : (
+                <RepaymentRecord
+                  key={item.repayment.id}
+                  groupId={groupId}
+                  repayment={item.repayment}
+                  nameOf={nameOf}
+                  me={me}
+                  currency={currency}
+                />
+              ),
+            )}
+          </ul>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function RecordDate({ iso }: { iso: string }) {
+  const d = new Date(iso)
+  return (
+    <span className="record-date">
+      <span className="record-date-month">{d.getMonth() + 1}月</span>
+      <span className="record-date-day">{d.getDate()}</span>
+    </span>
+  )
+}
+
+function ExpenseRecord({
+  groupId,
+  expense: e,
+  nameOf,
+  me,
+  currency,
+}: {
+  groupId: string
+  expense: ExpenseView
+  nameOf: (id: string) => string
+  me: string | undefined
+  currency: string
+}) {
+  const involved = me !== undefined && (e.payerPersonId === me || e.splits[me] !== undefined)
+  // 我在這筆帳款的借貸：正數是借出（別人欠我），負數是我欠別人
+  const mine = me ? (e.payerPersonId === me ? e.amount : 0) - (e.splits[me] ?? 0) : 0
+  const payer = e.payerPersonId === me ? '你' : nameOf(e.payerPersonId)
+
+  return (
+    <li>
+      <Link className="record" to={`/groups/${groupId}/expenses/${e.id}`}>
+        <RecordDate iso={e.occurredAt} />
+        <span className="record-tile" aria-hidden="true">
+          {categoryOf(e.category).icon}
+        </span>
+        <span className="record-main">
+          <span className="record-title">{e.title}</span>
+          <span className="record-sub">
+            {payer} 付了 {formatMoney(e.amount, currency)}
+            {e.pending && ' · 待同步'}
+          </span>
+        </span>
+        <span className="record-side">
+          {mine > 0 ? (
+            <>
+              <span className="record-side-label lent">你借出</span>
+              <span className="record-side-amount lent">{formatMoney(mine, currency)}</span>
+            </>
+          ) : mine < 0 ? (
+            <>
+              <span className="record-side-label borrowed">你欠</span>
+              <span className="record-side-amount borrowed">{formatMoney(-mine, currency)}</span>
+            </>
+          ) : (
+            <span className="record-side-label muted">{involved ? '無借貸' : '不相關'}</span>
+          )}
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+function RepaymentRecord({
+  groupId,
+  repayment: r,
+  nameOf,
+  me,
+  currency,
+}: {
+  groupId: string
+  repayment: RepaymentRow
+  nameOf: (id: string) => string
+  me: string | undefined
+  currency: string
+}) {
+  const from = r.fromPersonId === me ? '你' : nameOf(r.fromPersonId)
+  const to = r.toPersonId === me ? '你' : nameOf(r.toPersonId)
+  return (
+    <li>
+      <Link className="record repayment" to={`/groups/${groupId}/repayments/${r.id}`}>
+        <RecordDate iso={r.occurredAt} />
+        <span className="record-tile money" aria-hidden="true">
+          💵
+        </span>
+        <span className="record-main">
+          <span className="record-text">
+            {from} 付給 {to} {formatMoney(r.amount, currency)}
+          </span>
+          {r.pending && <span className="record-sub">待同步</span>}
+        </span>
+      </Link>
+    </li>
   )
 }
 

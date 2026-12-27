@@ -694,3 +694,112 @@ fieldset.plain {
   height: 20px;
   accent-color: var(--primary);
 }
+
+/* ---------- 紀錄列表 ---------- */
+
+.record-month + .record-month {
+  margin-top: 8px;
+}
+
+.record-month-label {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  margin: 12px 0 4px;
+}
+
+.record-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.record {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  color: inherit;
+  text-decoration: none;
+}
+
+.record-date {
+  width: 32px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  color: var(--text-muted);
+  line-height: 1.15;
+}
+
+.record-date-month {
+  font-size: 0.75rem;
+}
+
+.record-date-day {
+  font-size: 1.25rem;
+}
+
+.record-tile {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: #e8e9ee;
+  font-size: 1.5rem;
+}
+
+.record-tile.money {
+  background: none;
+  font-size: 1.75rem;
+}
+
+.record-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.record-title {
+  font-size: 1.0625rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.record-sub {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.record-text {
+  font-size: 0.9375rem;
+}
+
+.record-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+}
+
+.record-side-label {
+  font-size: 0.75rem;
+}
+
+.record-side-amount {
+  font-size: 1.0625rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.lent {
+  color: var(--positive);
+}
+
+.borrowed {
+  color: #c2410c;
+}
