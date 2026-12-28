@@ -1,30 +1,41 @@
-const formatters = new Map<string, Intl.NumberFormat>()
+const symbols = new Map<string, string>()
 
-/** 金額一律顯示整數（SPEC 6.1） */
-export function formatMoney(amount: number, currency: string) {
-  let f = formatters.get(currency)
-  if (!f) {
+/** 幣別符號：台幣固定用 NT$，其他用最短的符號（¥、$、€、₩…），沒有符號就用代碼 */
+export function currencySymbol(currency: string) {
+  if (currency === 'TWD') return 'NT$'
+  let symbol = symbols.get(currency)
+  if (symbol === undefined) {
     try {
-      f = new Intl.NumberFormat('zh-TW', {
-        style: 'currency',
-        currency,
-        currencyDisplay: 'narrowSymbol',
-        minimumFractionDigits: 0,
-        maximumFractionDigits: 0,
-      })
+      symbol =
+        new Intl.NumberFormat('zh-TW', {
+          style: 'currency',
+          currency,
+          currencyDisplay: 'narrowSymbol',
+        })
+          .formatToParts(0)
+          .find((p) => p.type === 'currency')?.value ?? currency
     } catch {
-      f = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 })
+      symbol = currency
     }
-    formatters.set(currency, f)
+    symbols.set(currency, symbol)
   }
-  return f.format(amount)
+  return symbol
 }
 
-const codeFormatter = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
+const integer = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 0 })
+const decimal = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
 
-/** 外幣金額前面加上幣別代碼：「JPY 3,000」「USD 12.5」 */
+/** 金額一律顯示整數（SPEC 6.1）：「NT$1,234」「¥3,000」 */
+export function formatMoney(amount: number, currency: string) {
+  const sign = amount < 0 ? '-' : ''
+  return `${sign}${currencySymbol(currency)}${integer.format(Math.abs(amount))}`
+}
+
+/** 外幣金額加上幣別代碼和符號：「JPY ¥3,000」「USD $12.5」；符號就是代碼時只顯示一次 */
 export function formatWithCode(amount: number, currency: string) {
-  return `${currency} ${codeFormatter.format(amount)}`
+  const symbol = currencySymbol(currency)
+  const number = decimal.format(amount)
+  return symbol === currency ? `${currency} ${number}` : `${currency} ${symbol}${number}`
 }
 
 /** 淨額：正數加上 + 號 */
