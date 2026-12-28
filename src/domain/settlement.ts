@@ -7,7 +7,8 @@
 export type PersonId = string
 
 export interface Expense {
-  payerId: PersonId
+  /** 每個人付了多少（多人付款時有好幾人，SPEC 5.6.2），總和必須等於 amount */
+  paid: Record<PersonId, number>
   /** 結算幣別金額（整數） */
   amount: number
   /** 每位分攤成員的份額，總和必須等於 amount */
@@ -109,7 +110,14 @@ export function computeBalances(
     if (splitTotal !== expense.amount) {
       throw new Error(`分攤總和 ${splitTotal} 不等於帳款金額 ${expense.amount}`)
     }
-    add(expense.payerId, expense.amount)
+    const paidTotal = Object.values(expense.paid).reduce((sum, v) => sum + v, 0)
+    if (paidTotal !== expense.amount) {
+      throw new Error(`付款總和 ${paidTotal} 不等於帳款金額 ${expense.amount}`)
+    }
+    for (const [id, amount] of Object.entries(expense.paid)) {
+      assertInteger(amount, '付款金額')
+      add(id, amount)
+    }
     for (const [id, share] of Object.entries(expense.splits)) {
       assertInteger(share, '分攤金額')
       add(id, -share)

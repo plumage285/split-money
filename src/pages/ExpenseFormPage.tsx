@@ -13,6 +13,7 @@ import {
 } from '../data/hooks'
 import { deleteExpense, saveExpense } from '../data/ledgerMutations'
 import { convertAmount, splitEvenly } from '../domain/settlement'
+import { allocatePayers, mainPayer } from '../domain/payers'
 import { rateBetween, useRates } from '../data/rates'
 import type { GroupRow } from '../data/db'
 import { CATEGORIES } from '../lib/categories'
@@ -64,6 +65,14 @@ function ExpenseForm({
   const [rateText, setRateText] = useState(expense ? String(expense.exchangeRate) : '1')
   const [category, setCategory] = useState(expense?.category ?? 'other')
   const [payer, setPayer] = useState(expense?.payerPersonId ?? me)
+  // 多人付款（SPEC 5.6.2）：null 是單人付款；每列是付款人和他付的原幣金額
+  const [payerRows, setPayerRows] = useState<PayerRow[] | null>(() =>
+    expense?.payers && expense.payers.length > 1
+      ? expense.payers.map((p) => ({ personId: p.personId, text: String(p.amountOriginal) }))
+      : null,
+  )
+  // 開啟多人付款時還沒填總金額：總金額跟著每人金額加總
+  const [autoTotal, setAutoTotal] = useState(false)
   // 預設全員均分（SPEC 5.6）
   const [participants, setParticipants] = useState<string[]>(
     expense ? Object.keys(expense.splits) : memberIds,
@@ -76,7 +85,9 @@ function ExpenseForm({
 
   const foreign = currency !== group.currency
   const suggestedRate = rateBetween(rates, currency, group.currency)
-  const original = Number(amountText)
+  const multi = payerRows !== null
+  const payerSum = round2((payerRows ?? []).reduce((sum, r) => sum + (Number(r.text) || 0), 0))
+  const original = multi && autoTotal ? payerSum : Number(amountText)
   const rate = foreign ? Number(rateText) : 1
   const validInput = original > 0 && original < 1e12 && rate > 0
   // 外幣換算成結算幣別，四捨五入到整數（SPEC 6.1）
@@ -88,15 +99,63 @@ function ExpenseForm({
     const r = rateBetween(rates, next, group.currency)
     setRateText(next === group.currency ? '1' : r ? String(r) : '')
   }
+  // 多人付款：每人金額都大於 0，加起來等於總金額；付最多的人當主要付款人（SPEC 5.6.2）
+  const payerDiff = multi ? round2(original - payerSum) : 0
+  const payersValid =
+    !multi || ((payerRows ?? []).every((r) => Number(r.text) > 0) && payerDiff === 0)
+  const payers =
+    multi && validAmount && payersValid
+      ? allocatePayers(
+          amount,
+          payerRows!.map((r) => ({ personId: r.personId, amountOriginal: Number(r.text) })),
+          memberIds,
+        )
+      : null
+  const mainPayerId = payers ? mainPayer(payers, memberIds) : multi ? payerRows![0].personId : payer
+
   // 依加入群組的順序分攤，餘數優先給付款人（SPEC 6.2）
   const ordered = memberIds.filter((id) => participants.includes(id))
-  const splits = validAmount && ordered.length > 0 ? splitEvenly(amount, ordered, payer) : {}
+  const splits = validAmount && ordered.length > 0 ? splitEvenly(amount, ordered, mainPayerId) : {}
+
+  const openMulti = () => {
+    const next = memberIds.find((id) => id !== payer)
+    if (!next) return
+    setAutoTotal(!(Number(amountText) > 0))
+    setPayerRows([
+      { personId: payer, text: '' },
+      { personId: next, text: '' },
+    ])
+  }
+  const addPayer = () => {
+    const used = new Set(payerRows!.map((r) => r.personId))
+    const next = memberIds.find((id) => !used.has(id))
+    if (next) setPayerRows([...payerRows!, { personId: next, text: '' }])
+  }
+  const updatePayer = (index: number, change: Partial<PayerRow>) =>
+    setPayerRows(payerRows!.map((r, i) => (i === index ? { ...r, ...change } : r)))
+  // 移除到只剩一人就回到單人付款，留下的人就是付款人
+  const removePayer = (index: number) => {
+    const rest = payerRows!.filter((_, i) => i !== index)
+    if (rest.length > 1) {
+      setPayerRows(rest)
+      return
+    }
+    if (autoTotal) setAmountText(String(original || ''))
+    setPayer(rest[0].personId)
+    setPayerRows(null)
+  }
 
   // 已經退了的錢不能比帳款金額多（SPEC 5.6.1）
   const refunded = expense?.refunded ?? 0
   const belowRefunded = validAmount && amount < refunded
   const canSave =
-    !readOnly && title.trim() && validAmount && !belowRefunded && ordered.length > 0 && !saving
+    !readOnly &&
+    title.trim() &&
+    validAmount &&
+    payersValid &&
+    !belowRefunded &&
+    ordered.length > 0 &&
+    !saving
 
   const toggle = (id: string) =>
     setParticipants((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
@@ -112,7 +171,8 @@ function ExpenseForm({
       currency,
       exchangeRate: rate,
       amount,
-      payerPersonId: payer,
+      payerPersonId: mainPayerId,
+      payers,
       occurredAt: fromLocalInput(occurredAt),
       note,
       splits,
@@ -153,13 +213,14 @@ function ExpenseForm({
                 </option>
               ))}
             </select>
-            <span>金額</span>
+            <span>{multi && autoTotal ? '金額・各付款人加總' : '金額'}</span>
           </div>
           <label className="amount-block-input">
             <span>{currencySymbol(currency)}</span>
             <input
               inputMode="decimal"
-              value={amountText}
+              value={multi && autoTotal ? (payerSum ? String(payerSum) : '') : amountText}
+              readOnly={multi && autoTotal}
               placeholder="0"
               aria-label="金額"
               onChange={(e) => setAmountText(sanitizeAmount(e.target.value))}
@@ -244,13 +305,85 @@ function ExpenseForm({
           </div>
         </div>
 
-        <PersonSelect
-          label="誰付的錢"
-          value={payer}
-          onChange={setPayer}
-          members={members}
-          me={me}
-        />
+        {payerRows ? (
+          <div className="field">
+            <span>誰付的錢</span>
+            <ul className="payer-list">
+              {payerRows.map((row, i) => {
+                const others = new Set(payerRows.map((r) => r.personId).filter((_, j) => j !== i))
+                const showFill = !autoTotal && !(Number(row.text) > 0) && payerDiff > 0
+                return (
+                  <li key={i} className="payer-row">
+                    <PersonPicker
+                      label={`付款人 ${i + 1}`}
+                      value={row.personId}
+                      onChange={(id) => updatePayer(i, { personId: id })}
+                      members={members.filter((m) => !others.has(m.id))}
+                      me={me}
+                    />
+                    <label className="payer-amount">
+                      <span>{currencySymbol(currency)}</span>
+                      <input
+                        inputMode="decimal"
+                        value={row.text}
+                        placeholder="金額"
+                        aria-label={`付款人 ${i + 1} 的金額`}
+                        onChange={(e) => updatePayer(i, { text: sanitizeAmount(e.target.value) })}
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      className="icon-button payer-remove"
+                      aria-label="移除付款人"
+                      onClick={() => removePayer(i)}
+                    >
+                      <Icon name="close" size={18} stroke={2} />
+                    </button>
+                    {showFill && (
+                      <button
+                        type="button"
+                        className="chip-button payer-fill"
+                        onClick={() => updatePayer(i, { text: String(payerDiff) })}
+                      >
+                        填入剩下的
+                      </button>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            {payerRows.length < memberIds.length && (
+              <button type="button" className="add-link" onClick={addPayer}>
+                <Icon name="plus" size={18} stroke={2} />
+                新增付款人
+              </button>
+            )}
+            {original > 0 && (
+              <p className={`payer-status ${payerDiff === 0 ? 'ok' : 'short'}`}>
+                {payerDiff === 0 && <Icon name="check" size={16} stroke={2.2} />}
+                {payerDiff === 0
+                  ? `加起來 ${money(original, currency)}，跟總金額一樣`
+                  : `${payerDiff > 0 ? '還差' : '多了'} ${money(Math.abs(payerDiff), currency)}，加起來要等於總金額 ${money(original, currency)}`}
+              </p>
+            )}
+          </div>
+        ) : (
+          <div className="field">
+            <PersonSelect
+              label="誰付的錢"
+              value={payer}
+              onChange={setPayer}
+              members={members}
+              me={me}
+            />
+            {memberIds.length > 1 && (
+              <button type="button" className="add-link" onClick={openMulti}>
+                <Icon name="plus" size={18} stroke={2} />
+                還有其他付款人？
+              </button>
+            )}
+          </div>
+        )}
 
         <div className="field">
           <span className="field-row">
@@ -402,6 +535,51 @@ function RefundSection({
 }
 
 /** 只保留數字和一個小數點，最多 2 位小數 */
+interface PayerRow {
+  personId: string
+  /** 原幣金額的輸入文字 */
+  text: string
+}
+
+/** 原幣金額可以有兩位小數，加減時先取到小數第二位，避免浮點誤差 */
+const round2 = (n: number) => Math.round(n * 100) / 100
+
+const amountFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
+const money = (n: number, currency: string) =>
+  `${currencySymbol(currency)}${amountFormat.format(n)}`
+
+/** 多人付款每一列的付款人選單（頭貼 + 名字，點開用系統選單） */
+function PersonPicker({
+  label,
+  value,
+  onChange,
+  members,
+  me,
+}: {
+  label: string
+  value: string
+  onChange: (id: string) => void
+  members: MemberView[]
+  me: string
+}) {
+  const current = members.find((m) => m.id === value)
+  const name = (m: MemberView) => `${m.displayName}${m.id === me ? '（我）' : ''}`
+  return (
+    <span className="person-select payer-person">
+      <Avatar name={current?.displayName ?? '?'} url={current?.avatarUrl} size={32} />
+      <span className="grow ellipsis">{current ? name(current) : '請選擇'}</span>
+      <Icon name="chevd" size={18} stroke={2} className="muted" />
+      <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
+        {members.map((m) => (
+          <option key={m.id} value={m.id}>
+            {name(m)}
+          </option>
+        ))}
+      </select>
+    </span>
+  )
+}
+
 function sanitizeAmount(value: string) {
   const cleaned = value.replace(/[^\d.]/g, '')
   const [int, ...rest] = cleaned.split('.')

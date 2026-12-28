@@ -31,6 +31,7 @@ import {
   formatSigned,
   formatWithCode,
 } from '../lib/format'
+import { paidBy, payerIds, payerNames } from '../domain/payers'
 import { netSplits } from '../domain/refunds'
 import { buildReport } from '../domain/report'
 import { isMyExpense, isMyRepayment } from '../domain/related'
@@ -537,15 +538,17 @@ function ExpenseRecord({
   currency: string
   memberCount: number
 }) {
-  const involved = me !== undefined && (e.payerPersonId === me || e.splits[me] !== undefined)
+  const paid = paidBy(e)
+  const involved = me !== undefined && (paid[me] !== undefined || e.splits[me] !== undefined)
   // 我在這筆帳款的借貸（已扣掉退款）：正數是借出（別人欠我），負數是我欠別人
   const net = e.refunded > 0 ? netSplits(e.refunded, e.amount, e.splits) : e.splits
   const receivedByMe = e.refunds
     .filter((r) => r.receivedByPersonId === me)
     .reduce((sum, r) => sum + r.amount, 0)
-  const mine = me ? (e.payerPersonId === me ? e.amount : 0) - receivedByMe - (net[me] ?? 0) : 0
+  const mine = me ? (paid[me] ?? 0) - receivedByMe - (net[me] ?? 0) : 0
   const fullyRefunded = e.refunded > 0 && e.refunded >= e.amount
-  const payer = e.payerPersonId === me ? '你' : nameOf(e.payerPersonId)
+  // 多人付款：「你、阿凱」或「小明等 3 人」（SPEC 5.6.2）
+  const payer = payerNames(payerIds(e), (id) => (id === me ? '你' : nameOf(id)))
   // 不是全部成員一起分攤時，列出分攤的人（自己排第一個）
   const sharers = Object.entries(e.splits)
     .filter(([, share]) => share > 0)

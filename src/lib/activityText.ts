@@ -16,6 +16,7 @@ const fieldLabels: Record<string, string> = {
   occurred_at: '日期',
   note: '備註',
   splits: '分攤',
+  payers: '多人付款',
   from: '付款人',
   to: '收款人',
 }
@@ -33,6 +34,12 @@ function describeValue(field: string, value: unknown, currency: string): string 
       return (value as { name: string; share: number }[])
         .map((s) => `${s.name} ${formatMoney(s.share, currency)}`)
         .join('、')
+    case 'payers': {
+      // 單人付款時是空陣列（SPEC 5.6.2）
+      const list = value as { name: string; amount: number }[]
+      if (list.length === 0) return '（無）'
+      return list.map((p) => `${p.name} ${formatMoney(p.amount, currency)}`).join('、')
+    }
     default:
       return String(value)
   }

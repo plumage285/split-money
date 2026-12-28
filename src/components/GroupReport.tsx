@@ -8,6 +8,7 @@ import {
   type ReportKind,
   type ReportRow,
 } from '../domain/report'
+import { payerNames } from '../domain/payers'
 import { formatDate, formatMoney, formatWithCode } from '../lib/format'
 import Icon from './Icon'
 
@@ -288,10 +289,10 @@ export default function GroupReport({
                         )}
                       </span>
                       <span className="hint mobile-only">
-                        {formatDate(row.occurredAt)}・{nameOf(row.payerId)} 付
+                        {formatDate(row.occurredAt)}・{payerNames(row.payerIds, nameOf)} 付
                       </span>
                     </td>
-                    <td className="desktop-cell">{nameOf(row.payerId)}</td>
+                    <td className="desktop-cell">{payerNames(row.payerIds, nameOf)}</td>
                     <td className="desktop-cell num muted">
                       {row.original
                         ? formatWithCode(row.original.amount, row.original.currency)
@@ -309,7 +310,7 @@ export default function GroupReport({
                       }
                       // 還款不是花費，每人分攤裡不列數字，另外加在合計的「還款」列
                       const share = row.kind === 'repayment' ? undefined : row.shares[id]
-                      const payer = id === row.payerId && row.kind === 'expense'
+                      const payer = row.kind === 'expense' && row.paidBy[id] !== undefined
                       return (
                         <td key={id} className={`num ${payer ? 'strong' : ''}`}>
                           {share === undefined ? <span className="dash">—</span> : plain(share)}

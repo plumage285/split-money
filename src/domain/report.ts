@@ -1,3 +1,4 @@
+import { paidBy, payerIds, type PayerAmount } from './payers'
 import { allocateRefund } from './refunds'
 
 /**
@@ -13,6 +14,8 @@ export interface ReportExpenseInput {
   occurredAt: string
   createdAt: string
   payerPersonId: string
+  /** 多人付款時每個付款人付多少（SPEC 5.6.2） */
+  payers?: PayerAmount[] | null
   amount: number
   amountOriginal: number
   currency: string
@@ -52,7 +55,12 @@ export interface ReportRow {
   /** 帳款和退款的名稱；還款是 null，畫面自己組「小明 給 你」 */
   title: string | null
   category: string | null
+  /** 付款人；多人付款時是付最多的人 */
   payerId: string
+  /** 每個人在這一列付出多少：多人付款有好幾人，退款是收到的人（負的），還款是付款人 */
+  paidBy: Record<string, number>
+  /** 付款人名單，付最多的在前面（畫面寫「小明、阿凱 付」） */
+  payerIds: string[]
   /** 還款的收款人 */
   toId: string | null
   /** 結算幣別金額，退款是負的 */
@@ -88,7 +96,7 @@ export interface Report {
 export function rowNets(row: ReportRow, personIds: string[]): Record<string, number> {
   const result: Record<string, number> = {}
   for (const id of personIds) {
-    result[id] = (id === row.payerId ? row.amount : 0) - (row.shares[id] ?? 0)
+    result[id] = (row.paidBy[id] ?? 0) - (row.shares[id] ?? 0)
   }
   return result
 }
@@ -107,12 +115,12 @@ export function reportTotals(rows: ReportRow[], personIds: string[]): ReportTota
   for (const row of rows) {
     if (row.kind === 'repayment') {
       // 還款不是花費，另外記：付款人 +，收款人 −
-      repaid[row.payerId] = (repaid[row.payerId] ?? 0) + row.amount
+      for (const [id, v] of Object.entries(row.paidBy)) repaid[id] = (repaid[id] ?? 0) + v
       for (const [id, v] of Object.entries(row.shares)) repaid[id] = (repaid[id] ?? 0) - v
       continue
     }
     total += row.amount
-    paid[row.payerId] = (paid[row.payerId] ?? 0) + row.amount
+    for (const [id, v] of Object.entries(row.paidBy)) paid[id] = (paid[id] ?? 0) + v
     for (const [id, share] of Object.entries(row.shares)) owed[id] = (owed[id] ?? 0) + share
   }
   for (const id of personIds) net[id] = paid[id] - owed[id] + repaid[id]
@@ -157,14 +165,16 @@ export function buildReport(
       createdAt: e.createdAt,
       title: e.title,
       category: e.category,
-      payerId: e.payerPersonId,
+      payerId: payerIds(e)[0],
+      paidBy: paidBy(e),
+      payerIds: payerIds(e),
       toId: null,
       amount: e.amount,
       original: foreign ? { amount: e.amountOriginal, currency: e.currency } : null,
       exchangeRate: foreign ? e.exchangeRate : null,
       shares,
     })
-    include(e.payerPersonId)
+    payerIds(e).forEach(include)
     Object.keys(shares).forEach(include)
 
     // 同一筆帳款有好幾次退款時，每一次扣回的份額是「累計到這次」減掉「累計到上次」，
@@ -190,6 +200,8 @@ export function buildReport(
         title: e.title,
         category: e.category,
         payerId: r.receivedByPersonId,
+        paidBy: { [r.receivedByPersonId]: -r.amount },
+        payerIds: [r.receivedByPersonId],
         toId: null,
         amount: -r.amount,
         original: foreign ? { amount: -r.amountOriginal, currency: e.currency } : null,
@@ -210,6 +222,8 @@ export function buildReport(
       title: null,
       category: null,
       payerId: r.fromPersonId,
+      paidBy: { [r.fromPersonId]: r.amount },
+      payerIds: [r.fromPersonId],
       toId: r.toPersonId,
       amount: r.amount,
       original: null,

@@ -11,7 +11,11 @@ import {
 
 /** 依照 splitEvenly 建立一筆帳款 */
 function expense(payerId: string, amount: number, participantIds: string[]): Expense {
-  return { payerId, amount, splits: splitEvenly(amount, participantIds, payerId) }
+  return {
+    paid: { [payerId]: amount },
+    amount,
+    splits: splitEvenly(amount, participantIds, payerId),
+  }
 }
 
 /** 套用轉帳後，每個人的淨額都應該歸零 */
@@ -103,7 +107,11 @@ describe('computeBalances', () => {
 
   it('分攤總和不等於帳款金額時丟出錯誤', () => {
     expect(() =>
-      computeBalances(['A', 'B'], [{ payerId: 'A', amount: 100, splits: { A: 50, B: 40 } }], []),
+      computeBalances(
+        ['A', 'B'],
+        [{ paid: { A: 100 }, amount: 100, splits: { A: 50, B: 40 } }],
+        [],
+      ),
     ).toThrow()
   })
 
@@ -118,8 +126,8 @@ describe('settle', () => {
     const balances = computeBalances(
       members,
       [
-        { payerId: 'B', amount: 10, splits: { A1: 10 } },
-        { payerId: 'B', amount: 10, splits: { A2: 10 } },
+        { paid: { B: 10 }, amount: 10, splits: { A1: 10 } },
+        { paid: { B: 10 }, amount: 10, splits: { A2: 10 } },
       ],
       [],
     )

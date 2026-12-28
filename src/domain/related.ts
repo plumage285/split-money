@@ -1,7 +1,10 @@
+import type { PayerAmount } from './payers'
+
 /** 「只看與我有關」（SPEC 5.5）：自己付款、有分攤、退款是自己收的，或自己付出、收到的還款 */
 
 interface ExpenseLike {
   payerPersonId: string
+  payers?: PayerAmount[] | null
   splits: Record<string, number>
   refunds: { receivedByPersonId: string }[]
 }
@@ -12,7 +15,8 @@ export function isMyExpense(
   me: string,
   refund?: { receivedByPersonId: string },
 ) {
-  if (expense.payerPersonId === me || (expense.splits[me] ?? 0) > 0) return true
+  const paid = expense.payerPersonId === me || (expense.payers ?? []).some((p) => p.personId === me)
+  if (paid || (expense.splits[me] ?? 0) > 0) return true
   return refund
     ? refund.receivedByPersonId === me
     : expense.refunds.some((r) => r.receivedByPersonId === me)

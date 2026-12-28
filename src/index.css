@@ -471,6 +471,119 @@ textarea.input {
   outline: 2px solid var(--ink);
 }
 
+/* 多人付款（SPEC 5.6.2）：每列是付款人、金額和移除按鈕 */
+.add-link {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 2px;
+  border: none;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.payer-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.payer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 118px 36px;
+  align-items: center;
+  gap: 8px;
+}
+
+.payer-person {
+  min-height: 52px;
+  padding: 0 12px;
+  gap: 10px;
+}
+
+.payer-amount {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 52px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.payer-amount span {
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.payer-amount input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 0;
+}
+
+.payer-amount input::placeholder {
+  font-weight: 400;
+}
+
+.payer-amount:focus-within {
+  outline: 2px solid var(--ink);
+}
+
+.payer-remove {
+  width: 36px;
+  margin: 0;
+  color: var(--muted);
+}
+
+.payer-fill {
+  grid-column: 2;
+  justify-self: end;
+  height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 14px;
+  background: #e8e6e0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.payer-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  font-size: 0.875rem;
+}
+
+.payer-status.short {
+  background: #fbead9;
+  color: #9a4a1c;
+}
+
+.payer-status.ok {
+  background: #e3efe5;
+  color: var(--positive);
+}
+
 .notice {
   color: var(--negative);
   font-size: 0.875rem;

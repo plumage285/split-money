@@ -1,3 +1,4 @@
+import { payerIds, payerNames } from '../domain/payers'
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Icon, { GroupPatternMark } from '../components/Icon'
@@ -135,8 +136,8 @@ function RefundForm({
         <span className="grow">
           <strong>{expense.title}</strong>
           <span className="hint block">
-            {name(expense.payerPersonId)} 付了 {formatMoney(expense.amount, group.currency)}・
-            {sharers.length} 人分攤
+            {payerNames(payerIds(expense), name)} 付了 {formatMoney(expense.amount, group.currency)}
+            ・{sharers.length} 人分攤
           </span>
         </span>
       </div>
@@ -265,15 +266,15 @@ function RefundPreview({
       <strong>{formatMoney(after[me], currency)}</strong>
     </>
   ) : null
-  const payer = expense.payerPersonId
+  const payers = payerIds(expense)
   return (
     <div className="refund-preview">
       <strong>記錄後會這樣算</strong>
       {shareLine && <span>{shareLine}</span>}
       <span>
-        {receiver === payer
+        {payers.includes(receiver)
           ? `${name(receiver)}手上多了 ${formatMoney(amount, currency)}，要依份額退還給分攤的人`
-          : `${name(receiver)}手上多了 ${formatMoney(amount, currency)}，要還給先付錢的${name(payer)}`}
+          : `${name(receiver)}手上多了 ${formatMoney(amount, currency)}，要還給先付錢的${payerNames(payers, name)}`}
       </span>
       <span>統計的總花費會扣掉 {formatMoney(amount, currency)}</span>
     </div>

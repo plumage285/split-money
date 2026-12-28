@@ -39,6 +39,7 @@ export function exportFileName(groupName: string, now = new Date()) {
 }
 
 const KIND_LABEL = { expense: '帳款', refund: '退款', repayment: '還款' } as const
+const MULTI_PAYER = '多人付款'
 
 function rowTitle(row: ReportRow, nameOf: (id: string) => string) {
   if (row.kind === 'repayment') return `${nameOf(row.payerId)} 給 ${nameOf(row.toId!)}`
@@ -108,6 +109,7 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
     c.fill = HEADER_FILL
   })
 
+  const multi: { row: ReportRow; personId: string; amount: number }[] = []
   report.rows.forEach((row, i) => {
     const r = first + i
     ws.getCell(r, COL.date).value = localDate(row.occurredAt)
@@ -122,7 +124,13 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
     }
     ws.getCell(r, COL.amount).value = row.amount
     ws.getCell(r, COL.amount).numFmt = MONEY
-    ws.getCell(r, COL.payer).value = nameOf(row.payerId)
+    // 多人付款：支付人寫「多人付款」，每個人付多少列在「多人付款」工作表（SPEC 5.6.2）
+    if (row.payerIds.length > 1) {
+      ws.getCell(r, COL.payer).value = MULTI_PAYER
+      for (const id of row.payerIds) multi.push({ row, personId: id, amount: row.paidBy[id] })
+    } else {
+      ws.getCell(r, COL.payer).value = nameOf(row.payerId)
+    }
     people.forEach((id, k) => {
       ws.getCell(r, personCol(k)).value = id in row.shares
       ws.getCell(r, personCol(k)).alignment = { horizontal: 'center' }
@@ -140,6 +148,8 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
     }
   }
 
+  const multiEnd = 3 + multi.length + 200
+
   // 右邊的每人合計，全部用公式
   const sumHeaders = ['支付人', '代墊', '應付', '應收 / 應付', '合計']
   sumHeaders.forEach((h, i) => {
@@ -154,7 +164,9 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
     const personL = L(personCol(k))
     ws.getCell(r, sumCol).value = { formula: `${personL}$2` }
     ws.getCell(r, sumCol + 1).value = {
-      formula: `SUMIF($${payerL}$${first}:$${payerL}$${end},${S(0)}${r},$${amountL}$${first}:$${amountL}$${end})`,
+      formula:
+        `SUMIF($${payerL}$${first}:$${payerL}$${end},${S(0)}${r},$${amountL}$${first}:$${amountL}$${end})` +
+        `+SUMIF('${MULTI_PAYER}'!$C$3:$C$${multiEnd},${S(0)}${r},'${MULTI_PAYER}'!$D$3:$D$${multiEnd})`,
     }
     ws.getCell(r, sumCol + 2).value = {
       formula: `SUMIF(${personL}$${first}:${personL}$${end},TRUE,$${avgL}$${first}:$${avgL}$${end})`,
@@ -202,6 +214,38 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
   people.forEach((_, k) => (widths[personCol(k)] = 7))
   for (const [col, w] of Object.entries(widths)) ws.getColumn(Number(col)).width = w
 
+  // ---------- 多人付款 ----------
+  // 一筆帳款由好幾個人一起付時，每個付款人一列；記帳表的代墊會把這裡的金額加進去
+  const ms = wb.addWorksheet(MULTI_PAYER, { views: [{ state: 'frozen', ySplit: 2 }] })
+  ms.getCell(1, 1).value =
+    '一筆帳款由好幾個人一起付時，每個付款人一列；記帳表的「代墊」會加上這裡的金額'
+  ms.getCell(1, 1).font = { color: { argb: 'FF66696C' } }
+  const multiHeaders = ['日期', '項目', '付款人', `金額（${currency}）`]
+  multiHeaders.forEach((h, i) => {
+    const c = ms.getCell(2, i + 1)
+    c.value = h
+    c.font = { bold: true }
+    c.fill = HEADER_FILL
+  })
+  multi.forEach((m, i) => {
+    const r = 3 + i
+    ms.getCell(r, 1).value = localDate(m.row.occurredAt)
+    ms.getCell(r, 1).numFmt = 'yyyy/mm/dd'
+    ms.getCell(r, 2).value = rowTitle(m.row, nameOf)
+    ms.getCell(r, 3).value = nameOf(m.personId)
+    ms.getCell(r, 4).value = m.amount
+    ms.getCell(r, 4).numFmt = MONEY
+  })
+  for (let r = 3; r <= multiEnd; r++) {
+    ms.getCell(r, 3).dataValidation = {
+      type: 'list',
+      allowBlank: true,
+      formulae: [`'記帳'!$${firstPersonL}$2:$${lastPersonL}$2`],
+    }
+  }
+  const multiWidths = [11, 22, 8, 11]
+  multiWidths.forEach((w, i) => (ms.getColumn(i + 1).width = w))
+
   // ---------- 結算建議 ----------
   const ss = wb.addWorksheet('結算建議')
   ss.addRow(['建議的轉帳（匯出當下 app 算出的數字）'])
@@ -248,6 +292,10 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
     ['每人平均', '金額 ÷ 打勾的人數（公式）。'],
     ['退款', '寫成負的金額，支付人是收到退款的人，勾選原本分攤的人。'],
     ['還款', '支付人是付款的人，只勾收款的人。'],
+    [
+      '多人付款',
+      '一筆帳款由好幾個人一起付時，支付人寫「多人付款」，每個人付多少列在「多人付款」工作表，代墊會一起算進去。',
+    ],
     ['每人合計', '代墊＝付出去的錢；應付＝有勾的每人平均加總；合計＝代墊 − 應付，正的是應收。'],
     ['', ''],
     [

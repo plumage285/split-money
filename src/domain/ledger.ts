@@ -1,3 +1,4 @@
+import { paidBy, type PayerAmount } from './payers'
 import { netSplits } from './refunds'
 import { computeBalances, settle, type Family, type Settlement } from './settlement'
 
@@ -6,6 +7,8 @@ import { computeBalances, settle, type Family, type Settlement } from './settlem
 export interface LedgerExpense {
   id: string
   payerPersonId: string
+  /** 多人付款時每個付款人付多少（SPEC 5.6.2） */
+  payers?: PayerAmount[] | null
   amount: number
   splits: Record<string, number>
   /** 這筆帳款的退款：誰收到、多少（SPEC 5.6.1） */
@@ -50,7 +53,7 @@ export function buildLedger(
     if (!ids.includes(id)) ids.push(id)
   }
   for (const e of expenses) {
-    include(e.payerPersonId)
+    Object.keys(paidBy(e)).forEach(include)
     Object.keys(e.splits).forEach(include)
     e.refunds?.forEach((r) => include(r.receivedByPersonId))
   }
@@ -65,36 +68,34 @@ export function buildLedger(
     paid[id] = 0
     share[id] = 0
   }
-  // 退款：帳款金額和份額都扣掉退的部分；收到退款的人手上多了錢，
-  // 等同代墊的人把這筆錢轉給收到退款的人
-  const netExpenses = expenses.map((e) => {
+  // 退款：份額扣掉退的部分（扣回的份額依原本的分攤比例）；收到退款的人手上多了錢，
+  // 等同多分攤了退款金額，所以結算時把退款算進收到的人的份額
+  const netShares = expenses.map((e) => {
     const refunded = (e.refunds ?? []).reduce((sum, r) => sum + r.amount, 0)
-    return {
-      payerId: e.payerPersonId,
-      amount: e.amount - refunded,
-      splits: refunded > 0 ? netSplits(refunded, e.amount, e.splits) : e.splits,
-    }
+    return refunded > 0 ? netSplits(refunded, e.amount, e.splits) : e.splits
   })
-  const refundTransfers = expenses.flatMap((e) =>
-    (e.refunds ?? [])
-      .filter((r) => r.receivedByPersonId !== e.payerPersonId)
-      .map((r) => ({ fromId: e.payerPersonId, toId: r.receivedByPersonId, amount: r.amount })),
-  )
+  const balanceExpenses = expenses.map((e, i) => {
+    const splits = { ...netShares[i] }
+    for (const r of e.refunds ?? [])
+      splits[r.receivedByPersonId] = (splits[r.receivedByPersonId] ?? 0) + r.amount
+    return { paid: paidBy(e), amount: e.amount, splits }
+  })
 
   let total = 0
   for (const e of expenses) {
-    paid[e.payerPersonId] += e.amount
+    for (const [id, amount] of Object.entries(paidBy(e))) paid[id] += amount
     for (const r of e.refunds ?? []) paid[r.receivedByPersonId] -= r.amount
+    total += e.amount - (e.refunds ?? []).reduce((sum, r) => sum + r.amount, 0)
   }
-  for (const e of netExpenses) {
-    total += e.amount
-    for (const [id, s] of Object.entries(e.splits)) share[id] += s
+  for (const splits of netShares) {
+    for (const [id, s] of Object.entries(splits)) share[id] += s
   }
 
-  const balances = computeBalances(ids, netExpenses, [
-    ...repayments.map((r) => ({ fromId: r.fromPersonId, toId: r.toPersonId, amount: r.amount })),
-    ...refundTransfers,
-  ])
+  const balances = computeBalances(
+    ids,
+    balanceExpenses,
+    repayments.map((r) => ({ fromId: r.fromPersonId, toId: r.toPersonId, amount: r.amount })),
+  )
 
   return { total, paid, share, balances, settlement: settle(ids, balances, families) }
 }

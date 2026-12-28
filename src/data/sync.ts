@@ -70,6 +70,13 @@ interface ServerExpense {
   deleted_at: string | null
 }
 
+interface ServerPayer {
+  expense_id: string
+  person_id: string
+  amount_original: number | string
+  amount: number
+}
+
 interface ServerSplit {
   expense_id: string
   person_id: string
@@ -312,6 +319,19 @@ async function pull(full = false): Promise<void> {
   const result = data as PullResult
   const refunds = await supabase.rpc('sync_pull_refunds', { p_since: since })
   if (refunds.error) throw refunds.error
+  const payers = await supabase.rpc('sync_pull_expense_payers', { p_since: since })
+  if (payers.error) throw payers.error
+  // 多人付款（SPEC 5.6.2）：伺服器回傳有變動的帳款的全部付款人
+  const payersByExpense = new Map<string, ExpenseRow['payers']>()
+  for (const x of Array.isArray(payers.data) ? (payers.data as ServerPayer[]) : []) {
+    const list = payersByExpense.get(x.expense_id) ?? []
+    list.push({
+      personId: x.person_id,
+      amountOriginal: Number(x.amount_original),
+      amount: x.amount,
+    })
+    payersByExpense.set(x.expense_id, list)
+  }
 
   const knownGroupIds = (await getMeta<string[]>('groupIds')) ?? []
   const hasNewGroup = result.group_ids.some((id) => !knownGroupIds.includes(id))
@@ -330,7 +350,9 @@ async function pull(full = false): Promise<void> {
     const skip = await pendingTargetIds()
     const expenses = (result.expenses ?? []).filter((e) => !skip.has(e.id))
     const expenseIds = new Set(expenses.map((e) => e.id))
-    await db.expenses.bulkPut(expenses.map(toExpense))
+    await db.expenses.bulkPut(
+      expenses.map((e) => ({ ...toExpense(e), payers: payersByExpense.get(e.id) ?? null })),
+    )
     // 分攤整批取代：伺服器回傳的就是這筆帳款目前全部的分攤
     await db.expenseSplits
       .where('expenseId')

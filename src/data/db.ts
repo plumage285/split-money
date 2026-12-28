@@ -1,3 +1,4 @@
+import type { PayerAmount } from '../domain/payers'
 import Dexie, { type EntityTable, type Table } from 'dexie'
 
 /**
@@ -48,6 +49,8 @@ export interface ExpenseRow {
   /** 結算幣別金額（整數） */
   amount: number
   payerPersonId: string
+  /** 多人付款時每個付款人付多少（SPEC 5.6.2）；單人付款時沒有 */
+  payers?: PayerAmount[] | null
   occurredAt: string
   note: string | null
   createdBy: string | null

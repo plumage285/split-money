@@ -1,3 +1,4 @@
+import type { PayerAmount } from '../domain/payers'
 import { db, type ExpenseRow, type RefundRow, type RepaymentRow } from './db'
 import { getMyPersonId } from './mutations'
 import { sync } from './sync'
@@ -17,6 +18,8 @@ export interface ExpenseInput {
   /** 結算幣別金額（整數） */
   amount: number
   payerPersonId: string
+  /** 多人付款時至少兩人，payerPersonId 是付最多的人（SPEC 5.6.2） */
+  payers?: PayerAmount[] | null
   occurredAt: string
   note: string
   splits: Record<string, number>
@@ -39,6 +42,7 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
     exchangeRate: input.exchangeRate,
     amount: input.amount,
     payerPersonId: input.payerPersonId,
+    payers: input.payers && input.payers.length > 1 ? input.payers : null,
     occurredAt: input.occurredAt,
     note: input.note.trim() || null,
     createdBy: existing?.createdBy ?? me,
@@ -66,6 +70,15 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
           exchange_rate: row.exchangeRate,
           amount: row.amount,
           payer_person_id: row.payerPersonId,
+          ...(row.payers
+            ? {
+                payers: row.payers.map((p) => ({
+                  person_id: p.personId,
+                  amount_original: p.amountOriginal,
+                  amount: p.amount,
+                })),
+              }
+            : {}),
           occurred_at: row.occurredAt,
           note: row.note,
           splits: splits.map(([person_id, share]) => ({ person_id, share })),
