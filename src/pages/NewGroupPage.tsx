@@ -1,5 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import AppearancePicker from '../components/AppearancePicker'
+import Icon from '../components/Icon'
 import MemberPicker from '../components/MemberPicker'
 import { CURRENCIES } from '../lib/currencies'
 import { useMyPersonId } from '../data/hooks'
@@ -12,6 +14,8 @@ export default function NewGroupPage() {
   const [name, setName] = useState('')
   const [currency, setCurrency] = useState('TWD')
   const [members, setMembers] = useState<NewMember[]>([])
+  const [color, setColor] = useState('orange')
+  const [pattern, setPattern] = useState('plane')
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
@@ -19,7 +23,7 @@ export default function NewGroupPage() {
     setSaving(true)
     setError(null)
     try {
-      const id = await createGroup({ name, currency, members })
+      const id = await createGroup({ name, currency, members, color, pattern })
       navigate(`/groups/${id}`, { replace: true })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -28,12 +32,12 @@ export default function NewGroupPage() {
   }
 
   return (
-    <section>
+    <section className="narrow">
       <header className="page-header">
         <button className="back" onClick={() => navigate(-1)} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
-        <h1>建立群組</h1>
+        <h1 className="grow">建立群組</h1>
       </header>
 
       <label className="field">
@@ -46,6 +50,16 @@ export default function NewGroupPage() {
           onChange={(e) => setName(e.target.value)}
         />
       </label>
+
+      <AppearancePicker
+        name={name}
+        color={color}
+        pattern={pattern}
+        onChange={(c, p) => {
+          setColor(c)
+          setPattern(p)
+        }}
+      />
 
       <label className="field">
         <span>結算幣別</span>
@@ -74,7 +88,7 @@ export default function NewGroupPage() {
       {error && <p className="notice">{error}</p>}
 
       <button className="button primary" disabled={!name.trim() || saving || !me} onClick={submit}>
-        建立
+        建立群組
       </button>
     </section>
   )

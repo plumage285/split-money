@@ -34,11 +34,9 @@ export default function AuthCallbackPage() {
   if (result.kind === 'handed_off') {
     return (
       <div className="login">
-        <div className="big-icon" aria-hidden="true">
-          ✅
-        </div>
+        <img src="/logo.png" alt="" width={88} height={88} className="brand-logo login-logo" />
         <h1>登入成功</h1>
-        <p>請回到主畫面的「拆帳」app，會自動完成登入。</p>
+        <p>請回到主畫面的「討債集團」app，會自動完成登入。</p>
         <p className="empty">這個頁面可以關閉了。</p>
       </div>
     )
@@ -48,7 +46,7 @@ export default function AuthCallbackPage() {
     return (
       <div className="login">
         <h1>還差一步</h1>
-        <p>請回到主畫面的「拆帳」app，輸入這組登入碼：</p>
+        <p>請回到主畫面的「討債集團」app，輸入這組登入碼：</p>
         <div className="login-code">{result.loginCode}</div>
         <p className="empty">登入碼 5 分鐘內有效。</p>
       </div>

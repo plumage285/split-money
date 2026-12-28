@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { CategoryBreakdown, PeopleStatus, TransferCard } from '../components/GroupWidgets'
+import Icon, { GroupPatternMark } from '../components/Icon'
 import Avatar from '../components/Avatar'
 import OfflineHint from '../components/OfflineHint'
 import SyncBadge from '../components/SyncBadge'
-import type { PersonRow, RepaymentRow } from '../data/db'
+import type { RepaymentRow } from '../data/db'
 import {
   useGroup,
   useGroupActivities,
@@ -14,15 +16,14 @@ import {
   usePersonsMap,
   type ExpenseView,
 } from '../data/hooks'
-import { saveRepayment } from '../data/ledgerMutations'
 import { archiveGroup, discardFailed, unarchiveGroup } from '../data/mutations'
-import type { Transfer } from '../domain/settlement'
 import { describeActivity } from '../lib/activityText'
 import { categoryOf } from '../lib/categories'
 import { describeError } from '../lib/errors'
-import { formatDateTime, formatMoney, formatWithCode } from '../lib/format'
+import { formatDateTime, formatMoney, formatSigned, formatWithCode } from '../lib/format'
+import { groupPattern, groupStyle } from '../lib/groupTheme'
 
-type Tab = 'records' | 'activities'
+type Tab = 'records' | 'activities' | 'stats'
 
 /** 群組頁（SPEC 5.5）：摘要、結算建議、紀錄與動態 */
 export default function GroupPage() {
@@ -73,38 +74,92 @@ export default function GroupPage() {
     runOnline(() => archiveGroup(group.id))
   }
 
-  const markPaid = async (t: Transfer) => {
-    if (
-      !confirm(
-        `確認 ${nameOf(t.fromId)} 已經付給 ${nameOf(t.toId)} ${formatMoney(t.amount, currency)}？`,
-      )
-    ) {
-      return
-    }
-    await saveRepayment({
-      groupId: group.id,
-      fromPersonId: t.fromId,
-      toPersonId: t.toId,
-      amount: t.amount,
-      occurredAt: new Date().toISOString(),
-    })
-  }
+  const all = [...ledger.settlement.external, ...ledger.settlement.internal]
+  const mine = all.filter((t) => t.fromId === me || t.toId === me)
+  const [headLabel, headAmount] = !hasRecords
+    ? ['還沒有帳款', formatMoney(0, currency)]
+    : myNet > 0
+      ? ['你目前待收', formatMoney(myNet, currency)]
+      : myNet < 0
+        ? ['你目前待付', formatMoney(-myNet, currency)]
+        : ['你已經結清', formatMoney(0, currency)]
+
+  const settlementSection = (
+    <section className="stack">
+      <h2>與你有關的結算</h2>
+      {mine.length > 0 ? (
+        <ul className="transfer-cards">
+          {mine.map((t, i) => (
+            <TransferCard
+              key={i}
+              groupId={group.id}
+              transfer={t}
+              persons={persons}
+              me={me}
+              currency={currency}
+              readOnly={archived}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="empty">
+          {!hasRecords
+            ? '新增帳款後，這裡會算出你該付給誰、誰該付給你。'
+            : settled
+              ? '大家都結清了。'
+              : '你沒有需要付或收的錢。'}
+        </p>
+      )}
+      {!settled && (
+        <Link className="button secondary" to={`/groups/${group.id}/settlements`}>
+          查看所有人的結算 <Icon name="chev" size={16} stroke={2} />
+        </Link>
+      )}
+      {settled && hasRecords && !archived && (
+        <>
+          <button className="button secondary" disabled={!online} onClick={archive}>
+            封存群組
+          </button>
+          <OfflineHint show={!online} text="需要連上網路才能封存" />
+        </>
+      )}
+      {!archived && (
+        <Link className="link-button" to={`/groups/${group.id}/repayments/new`}>
+          手動記錄還款
+        </Link>
+      )}
+    </section>
+  )
 
   return (
-    <section>
+    <section className="group-page" style={groupStyle(group.color)}>
       <header className="page-header">
         <button className="back" onClick={() => navigate('/groups')} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
         <h1 className="grow">{group.name}</h1>
         <SyncBadge />
-        <Link className="icon-button" to={`/groups/${group.id}/settings`} aria-label="成員與設定">
-          ⚙️
+        <Link
+          className="icon-button mobile-only"
+          to={`/groups/${group.id}/settings`}
+          aria-label="成員與設定"
+        >
+          <Icon name="more" />
         </Link>
+        <Link className="button small outline desktop-only" to={`/groups/${group.id}/settings`}>
+          <Icon name="users" size={18} stroke={1.8} />
+          成員與設定
+        </Link>
+        {!archived && (
+          <Link className="button small dark desktop-only" to={`/groups/${group.id}/expenses/new`}>
+            <Icon name="plus" size={18} stroke={2.2} />
+            新增帳款
+          </Link>
+        )}
       </header>
 
       {archived && (
-        <div className="notice row">
+        <div className="notice-bar">
           <span className="grow">這個群組已封存，只能查看。</span>
           <button
             className="link-button"
@@ -125,146 +180,91 @@ export default function GroupPage() {
         </div>
       ))}
 
-      <div className="card summary">
-        <div className="summary-total">
-          <span className="hint">群組總花費</span>
-          <span className="summary-amount">{formatMoney(ledger.total, currency)}</span>
+      <div className="group-layout">
+        <div className="group-main">
+          <div className="group-top">
+            <div className="group-block">
+              <GroupPatternMark icon={groupPattern(group.pattern).icon} />
+              <span className="group-block-label">{headLabel}</span>
+              <span className="group-block-amount">{headAmount}</span>
+              <span className="group-block-sub">總花費 {formatMoney(ledger.total, currency)}</span>
+            </div>
+            <div className="paid-strip">
+              <span>
+                <span className="paid-label">我付了</span>
+                <span className="paid-value positive">{formatSigned(myPaid, currency)}</span>
+              </span>
+              <span className="paid-divider" />
+              <span>
+                <span className="paid-label">我的花費</span>
+                <span className="paid-value negative">{formatSigned(-myShare, currency)}</span>
+              </span>
+            </div>
+          </div>
+
+          <div className="mobile-only">{settlementSection}</div>
+
+          <div className="tabs">
+            <button className={tab === 'records' ? 'active' : ''} onClick={() => setTab('records')}>
+              紀錄
+            </button>
+            <button
+              className={tab === 'activities' ? 'active' : ''}
+              onClick={() => setTab('activities')}
+            >
+              動態
+            </button>
+            <button className={tab === 'stats' ? 'active' : ''} onClick={() => setTab('stats')}>
+              統計
+            </button>
+          </div>
+
+          {tab === 'records' ? (
+            <Records
+              groupId={group.id}
+              expenses={expenses}
+              repayments={repayments}
+              nameOf={nameOf}
+              me={me}
+              currency={currency}
+            />
+          ) : tab === 'activities' ? (
+            <Activities groupId={group.id} nameOf={nameOf} currency={currency} />
+          ) : (
+            <div className="card">
+              <CategoryBreakdown expenses={expenses} me={me} currency={currency} />
+              <p className="hint">外幣帳款以記帳時鎖定的匯率換算成 {currency}。</p>
+            </div>
+          )}
         </div>
-        <div className="summary-grid">
-          <div>
-            <span className="hint">我付了</span>
-            <span className="amount">{formatMoney(myPaid, currency)}</span>
-          </div>
-          <div>
-            <span className="hint">我的花費</span>
-            <span className="amount">{formatMoney(myShare, currency)}</span>
-          </div>
-          <div>
-            <span className="hint">{myNet > 0 ? '待收' : myNet < 0 ? '待付' : '狀態'}</span>
-            <span className={`amount ${myNet > 0 ? 'positive' : myNet < 0 ? 'negative' : ''}`}>
-              {myNet === 0 ? '已結清' : formatMoney(Math.abs(myNet), currency)}
-            </span>
-          </div>
-        </div>
-      </div>
 
-      <div className="card">
-        <h2>結算建議</h2>
-        {settled ? (
-          <>
-            <p className="hint">
-              {hasRecords ? '大家都結清了 🎉' : '新增帳款後，這裡會算出誰該給誰多少錢。'}
-            </p>
-            {hasRecords && !archived && (
-              <>
-                <button className="button secondary" disabled={!online} onClick={archive}>
-                  封存群組
-                </button>
-                <OfflineHint show={!online} text="需要連上網路才能封存" />
-              </>
-            )}
-          </>
-        ) : (
-          <ul className="transfer-list">
-            {ledger.settlement.external.map((t, i) => (
-              <TransferRow
-                key={i}
-                transfer={t}
-                persons={persons}
-                me={me}
-                currency={currency}
-                onMarkPaid={archived ? undefined : () => markPaid(t)}
-              />
-            ))}
-          </ul>
-        )}
-        {ledger.settlement.internal.length > 0 && (
-          <>
-            <h3 className="subheading">家庭內部</h3>
-            <ul className="transfer-list">
-              {ledger.settlement.internal.map((t, i) => (
-                <TransferRow
-                  key={i}
-                  transfer={t}
-                  persons={persons}
-                  me={me}
-                  currency={currency}
-                  onMarkPaid={archived ? undefined : () => markPaid(t)}
-                />
-              ))}
-            </ul>
-          </>
-        )}
-        {!archived && (
-          <Link className="link-button" to={`/groups/${group.id}/repayments/new`}>
-            手動記錄還款
-          </Link>
-        )}
+        <aside className="group-side desktop-only">
+          {settlementSection}
+          {hasRecords && (
+            <div className="card">
+              <h2>花費分類</h2>
+              <CategoryBreakdown expenses={expenses} me={me} currency={currency} size={180} />
+            </div>
+          )}
+          {!settled && (
+            <div className="card">
+              <h2>每個人的狀況</h2>
+              <PeopleStatus ledger={ledger} persons={persons} me={me} currency={currency} />
+            </div>
+          )}
+        </aside>
       </div>
-
-      <div className="tabs">
-        <button className={tab === 'records' ? 'active' : ''} onClick={() => setTab('records')}>
-          紀錄
-        </button>
-        <button
-          className={tab === 'activities' ? 'active' : ''}
-          onClick={() => setTab('activities')}
-        >
-          動態
-        </button>
-      </div>
-
-      {tab === 'records' ? (
-        <Records
-          groupId={group.id}
-          expenses={expenses}
-          repayments={repayments}
-          nameOf={nameOf}
-          me={me}
-          currency={currency}
-        />
-      ) : (
-        <Activities groupId={group.id} nameOf={nameOf} currency={currency} />
-      )}
 
       {!archived && (
-        <Link className="fab" to={`/groups/${group.id}/expenses/new`}>
-          ＋ 新增帳款
+        <Link
+          className="fab mobile-only"
+          to={`/groups/${group.id}/expenses/new`}
+          aria-label="新增帳款"
+        >
+          <Icon name="plus" size={26} stroke={2.2} />
         </Link>
       )}
     </section>
-  )
-}
-
-function TransferRow({
-  transfer,
-  persons,
-  me,
-  currency,
-  onMarkPaid,
-}: {
-  transfer: Transfer
-  persons: Map<string, PersonRow>
-  me: string | undefined
-  currency: string
-  onMarkPaid?: () => void
-}) {
-  const from = persons.get(transfer.fromId)
-  const to = persons.get(transfer.toId)
-  const involvesMe = transfer.fromId === me || transfer.toId === me
-  return (
-    <li className={`transfer ${involvesMe ? 'mine' : ''}`}>
-      <Avatar name={from?.displayName ?? '?'} url={from?.avatarUrl} size={28} />
-      <span className="transfer-names">
-        {from?.displayName ?? '?'} <span className="muted">→</span> {to?.displayName ?? '?'}
-      </span>
-      <span className="amount grow align-right">{formatMoney(transfer.amount, currency)}</span>
-      {onMarkPaid && (
-        <button className="button small secondary" onClick={onMarkPaid}>
-          標記已付款
-        </button>
-      )}
-    </li>
   )
 }
 
@@ -350,14 +350,9 @@ function Records({
   )
 }
 
-function RecordDate({ iso }: { iso: string }) {
+function shortDate(iso: string) {
   const d = new Date(iso)
-  return (
-    <span className="record-date">
-      <span className="record-date-month">{d.getMonth() + 1}月</span>
-      <span className="record-date-day">{d.getDate()}</span>
-    </span>
-  )
+  return `${d.getMonth() + 1}月${d.getDate()}日`
 }
 
 function ExpenseRecord({
@@ -381,9 +376,14 @@ function ExpenseRecord({
   return (
     <li>
       <Link className="record" to={`/groups/${groupId}/expenses/${e.id}`}>
-        <RecordDate iso={e.occurredAt} />
-        <span className="record-tile" aria-hidden="true">
-          {categoryOf(e.category).icon}
+        <span
+          className="record-tile"
+          style={{
+            color: categoryOf(e.category).color,
+            background: `color-mix(in srgb, ${categoryOf(e.category).color} 13%, white)`,
+          }}
+        >
+          <Icon name={categoryOf(e.category).icon} size={20} stroke={1.7} />
         </span>
         <span className="record-main">
           <span className="record-title">{e.title}</span>
@@ -396,6 +396,7 @@ function ExpenseRecord({
           </span>
         </span>
         <span className="record-side">
+          <span className="record-date">{shortDate(e.occurredAt)}</span>
           {mine > 0 ? (
             <>
               <span className="record-side-label lent">你借出</span>
@@ -432,16 +433,20 @@ function RepaymentRecord({
   const to = r.toPersonId === me ? '你' : nameOf(r.toPersonId)
   return (
     <li>
-      <Link className="record repayment" to={`/groups/${groupId}/repayments/${r.id}`}>
-        <RecordDate iso={r.occurredAt} />
-        <span className="record-tile money" aria-hidden="true">
-          💵
+      <Link className="repayment-line" to={`/groups/${groupId}/repayments/${r.id}`}>
+        <svg className="coin" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8.6" />
+          <text x="10" y="14" textAnchor="middle">
+            $
+          </text>
+        </svg>
+        <span>
+          <strong>{from}</strong> 給了 <strong>{to}</strong>{' '}
+          <strong className="amount">{formatMoney(r.amount, currency)}</strong>
         </span>
-        <span className="record-main">
-          <span className="record-text">
-            {from} 付給 {to} {formatMoney(r.amount, currency)}
-          </span>
-          {r.pending && <span className="record-sub">待同步</span>}
+        <span className="hint">
+          ・{shortDate(r.occurredAt)}
+          {r.pending && '・待同步'}
         </span>
       </Link>
     </li>
@@ -458,27 +463,32 @@ function Activities({
   currency: string
 }) {
   const activities = useGroupActivities(groupId)
+  const persons = usePersonsMap()
   if (!activities) return null
   if (activities.length === 0)
     return <p className="empty">還沒有動態。離線時的變更會在同步後出現。</p>
 
   return (
-    <ul className="list activities">
+    <ul className="activities">
       {activities.map((a) => {
         const text = describeActivity(
           a,
           a.actorPersonId ? nameOf(a.actorPersonId) : '某人',
           currency,
         )
+        const actor = a.actorPersonId ? persons?.get(a.actorPersonId) : undefined
         return (
           <li key={a.id} className="activity">
-            <span className="block">{text.summary}</span>
-            {text.details.map((line, i) => (
-              <span key={i} className="hint block">
-                {line}
-              </span>
-            ))}
-            <span className="hint block">{formatDateTime(a.createdAt)}</span>
+            <Avatar name={actor?.displayName ?? '?'} url={actor?.avatarUrl} size={36} />
+            <span className="grow">
+              <span className="block">{text.summary}</span>
+              {text.details.map((line, i) => (
+                <span key={i} className="hint block">
+                  {line}
+                </span>
+              ))}
+              <span className="hint block">{formatDateTime(a.createdAt)}</span>
+            </span>
           </li>
         )
       })}

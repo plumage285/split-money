@@ -41,6 +41,8 @@ interface ServerGroup {
   invite_token: string
   archived_at: string | null
   created_at: string
+  color?: string
+  pattern?: string
 }
 
 interface ServerGroupMember {
@@ -146,6 +148,8 @@ const toGroup = (g: ServerGroup): GroupRow => ({
   inviteToken: g.invite_token,
   archivedAt: g.archived_at,
   createdAt: g.created_at,
+  color: g.color,
+  pattern: g.pattern,
 })
 
 const toMember = (m: ServerGroupMember): GroupMemberRow => ({

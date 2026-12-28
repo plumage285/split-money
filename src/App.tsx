@@ -1,7 +1,12 @@
 import { useEffect } from 'react'
-import { NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { useAuth } from './auth/AuthProvider'
+import Icon, { type IconName } from './components/Icon'
 import InstallBanner from './components/InstallBanner'
+import { useMyGroupBalances, useMyGroups } from './data/hooks'
+import { groupColor } from './lib/groupTheme'
+import { formatSigned } from './lib/format'
+import Brand from './components/Brand'
 import { startSync, stopSync } from './data/sync'
 import { takeRedirect } from './lib/invite'
 import AuthCallbackPage from './pages/AuthCallbackPage'
@@ -18,12 +23,16 @@ import NewGroupPage from './pages/NewGroupPage'
 import RepaymentFormPage from './pages/RepaymentFormPage'
 import SettingsPage from './pages/SettingsPage'
 import FamilyPage from './pages/FamilyPage'
+import AllSettlementsPage from './pages/AllSettlementsPage'
+import AppearancePage from './pages/AppearancePage'
 
-const tabs = [
-  { to: '/groups', label: '群組', icon: '👥' },
-  { to: '/friends', label: '朋友', icon: '🤝' },
-  { to: '/settings', label: '設定', icon: '⚙️' },
+const tabs: { to: string; label: string; icon: IconName }[] = [
+  { to: '/friends', label: '朋友', icon: 'user' },
+  { to: '/groups', label: '群組', icon: 'group' },
+  { to: '/settings', label: '設定', icon: 'gear' },
 ]
+/** 電腦版左側選單的順序 */
+const sideTabs = [tabs[1], tabs[0], tabs[2]]
 
 export default function App() {
   const { session, loading } = useAuth()
@@ -61,12 +70,15 @@ function SignedInApp({ userId }: { userId: string }) {
   return (
     <div className="app">
       <InstallBanner />
+      <Sidebar />
       <main className="content">
         <Routes>
           <Route path="/groups" element={<GroupsPage />} />
           <Route path="/groups/new" element={<NewGroupPage />} />
           <Route path="/groups/:groupId" element={<GroupPage />} />
           <Route path="/groups/:groupId/settings" element={<GroupSettingsPage />} />
+          <Route path="/groups/:groupId/settings/appearance" element={<AppearancePage />} />
+          <Route path="/groups/:groupId/settlements" element={<AllSettlementsPage />} />
           <Route path="/groups/:groupId/expenses/new" element={<ExpenseFormPage />} />
           <Route path="/groups/:groupId/expenses/:expenseId" element={<ExpenseFormPage />} />
           <Route path="/groups/:groupId/repayments/new" element={<RepaymentFormPage />} />
@@ -82,13 +94,51 @@ function SignedInApp({ userId }: { userId: string }) {
       <nav className="tab-bar">
         {tabs.map((tab) => (
           <NavLink key={tab.to} to={tab.to} className="tab">
-            <span className="tab-icon" aria-hidden="true">
-              {tab.icon}
-            </span>
+            <Icon name={tab.icon} />
             <span>{tab.label}</span>
           </NavLink>
         ))}
       </nav>
     </div>
+  )
+}
+
+/** 電腦版左側：產品名稱、選單和群組清單（手機版隱藏） */
+function Sidebar() {
+  const groups = useMyGroups()
+  const balances = useMyGroupBalances()
+  const active = groups?.filter((g) => !g.archivedAt) ?? []
+  return (
+    <aside className="sidebar">
+      <Brand />
+      <nav className="side-nav">
+        {sideTabs.map((tab) => (
+          <NavLink key={tab.to} to={tab.to} className="side-link" end={tab.to !== '/groups'}>
+            <Icon name={tab.icon} size={20} />
+            {tab.label}
+          </NavLink>
+        ))}
+      </nav>
+      <div className="side-groups">
+        <div className="side-groups-head">
+          <span>我的群組</span>
+          <Link className="side-add" to="/groups/new" aria-label="建立群組">
+            <Icon name="plus" size={16} stroke={2.2} />
+          </Link>
+        </div>
+        {active.map((g) => {
+          const b = balances?.get(g.id)
+          return (
+            <NavLink key={g.id} to={`/groups/${g.id}`} className="side-group">
+              <span className="side-dot" style={{ background: groupColor(g.color).base }} />
+              <span className="grow">{g.name}</span>
+              <span className="side-amount">
+                {!b?.hasRecords ? '' : b.net === 0 ? '已結清' : formatSigned(b.net, g.currency)}
+              </span>
+            </NavLink>
+          )
+        })}
+      </div>
+    </aside>
   )
 }

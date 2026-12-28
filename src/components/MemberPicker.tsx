@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Icon from './Icon'
 import type { NewMember } from '../data/mutations'
 import { searchPeople, type PersonSearchResult } from '../data/search'
 import Avatar from './Avatar'
@@ -145,7 +146,7 @@ export default function MemberPicker({
                   aria-hidden="true"
                   style={{ width: 32, height: 32 }}
                 >
-                  ＋
+                  <Icon name="plus" size={16} stroke={2} />
                 </span>
                 <span className="grow">新增虛擬成員「{trimmed}」</span>
               </button>

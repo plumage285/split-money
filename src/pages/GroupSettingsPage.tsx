@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
 import MemberPicker from '../components/MemberPicker'
 import OfflineHint from '../components/OfflineHint'
@@ -27,6 +28,7 @@ import {
 } from '../data/mutations'
 import { describeError, errorText } from '../lib/errors'
 import { inviteUrl } from '../lib/invite'
+import { groupColor, groupPattern, groupStyle } from '../lib/groupTheme'
 
 /** 群組的成員、邀請與設定 */
 export default function GroupSettingsPage() {
@@ -89,10 +91,10 @@ export default function GroupSettingsPage() {
   }
 
   return (
-    <section>
+    <section className="narrow" style={groupStyle(group.color)}>
       <header className="page-header">
         <button className="back" onClick={() => navigate(`/groups/${group.id}`)} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
         <h1 className="grow">成員與設定</h1>
         <SyncBadge />
@@ -107,13 +109,25 @@ export default function GroupSettingsPage() {
         </div>
       ))}
 
-      <div className="card">
-        <h2>邀請朋友</h2>
-        <p className="hint">把連結傳到 LINE 群組，朋友點開後可以認領自己的虛擬成員。</p>
-        <button className="button primary" disabled={notSynced || inviteNotSynced} onClick={share}>
-          {copied ? '已複製連結' : '分享邀請連結'}
+      <div className="invite-card">
+        <span className="grow">
+          <strong className="block">邀請朋友加入</strong>
+          <span className="invite-sub">
+            {notSynced || inviteNotSynced
+              ? '連線後才能使用'
+              : '傳到 LINE 群組，朋友點開就能認領自己'}
+          </span>
+        </span>
+        <button
+          className="button small dark"
+          disabled={notSynced || inviteNotSynced}
+          onClick={share}
+        >
+          <Icon name="share" size={18} stroke={2} />
+          {copied ? '已複製' : '分享'}
         </button>
-        {(notSynced || inviteNotSynced) && <p className="hint">連線後才能使用</p>}
+      </div>
+      <div className="invite-extra">
         {!notSynced && (
           <button
             className="link-button"
@@ -126,6 +140,15 @@ export default function GroupSettingsPage() {
         )}
       </div>
 
+      <h2 className="section-title">群組外觀</h2>
+      <Link className="card link-card" to={`/groups/${group.id}/settings/appearance`}>
+        <Icon name="palette" size={20} stroke={1.7} />
+        <span className="grow">顏色與背景圖案</span>
+        <span className="hint">{groupPattern(group.pattern).label}</span>
+        <span className="swatch-dot" style={{ background: groupColor(group.color).base }} />
+        <Icon name="chev" size={18} stroke={2} className="muted" />
+      </Link>
+
       <div className="card">
         <h2>成員（{members?.length ?? 0}）</h2>
         <ul className="member-list">
@@ -137,6 +160,7 @@ export default function GroupSettingsPage() {
                 {m.id === me && <span className="hint">（我）</span>}
               </span>
               {!m.userId && <span className="tag">虛擬</span>}
+              {m.id === group.creatorPersonId && <span className="tag">建立者</span>}
               {m.pending && <span className="hint">待同步</span>}
               {isCreator && m.id !== me && !m.pending && !group.archivedAt && (
                 <button
@@ -189,7 +213,8 @@ export default function GroupSettingsPage() {
             </>
           ) : (
             <button className="button secondary" onClick={() => setAdding(true)}>
-              ＋ 新增成員
+              <Icon name="plus" size={18} stroke={2} />
+              新增成員
             </button>
           ))}
       </div>

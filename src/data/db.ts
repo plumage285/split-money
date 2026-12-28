@@ -23,6 +23,9 @@ export interface GroupRow {
   inviteToken: string
   archivedAt: string | null
   createdAt: string
+  /** 群組顏色與背景圖案（lib/groupTheme.ts） */
+  color?: string
+  pattern?: string
   pending?: boolean
 }
 
@@ -107,6 +110,7 @@ export type OutboxOp =
   | 'add_group_members'
   | 'regenerate_invite'
   | 'rename_group'
+  | 'set_group_appearance'
   | 'upsert_expense'
   | 'delete_expense'
   | 'upsert_repayment'

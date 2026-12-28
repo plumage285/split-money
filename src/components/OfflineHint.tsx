@@ -7,5 +7,5 @@ export default function OfflineHint({
   text?: string
 }) {
   if (!show) return null
-  return <p className="hint offline-hint">📡 {text}</p>
+  return <p className="hint offline-hint">{text}</p>
 }

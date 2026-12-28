@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import Icon from '../components/Icon'
 import type { GroupRow, RepaymentRow } from '../data/db'
 import {
   useGroup,
@@ -9,7 +10,10 @@ import {
   type MemberView,
 } from '../data/hooks'
 import { deleteRepayment, saveRepayment } from '../data/ledgerMutations'
-import { fromLocalInput, toLocalInput } from '../lib/format'
+import { currencySymbol, fromLocalInput, toLocalInput } from '../lib/format'
+import { groupPattern, groupStyle } from '../lib/groupTheme'
+import PersonSelect from '../components/PersonSelect'
+import { GroupPatternMark } from '../components/Icon'
 
 /** 新增 / 編輯還款（SPEC 5.7） */
 export default function RepaymentFormPage() {
@@ -71,53 +75,42 @@ function RepaymentForm({
     navigate(`/groups/${group.id}`, { replace: true })
   }
 
-  const memberOptions = members.map((m) => (
-    <option key={m.id} value={m.id}>
-      {m.displayName}
-      {m.id === me ? '（我）' : ''}
-    </option>
-  ))
-
   return (
-    <section>
+    <section className="narrow" style={groupStyle(group.color)}>
       <header className="page-header">
         <button className="back" onClick={() => navigate(-1)} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
-        <h1>{repayment ? '編輯還款' : '記錄還款'}</h1>
+        <h1 className="grow">{repayment ? '編輯還款' : '記錄還款'}</h1>
       </header>
 
       {readOnly && <p className="notice">群組已封存，只能查看。</p>}
 
       <fieldset disabled={readOnly} className="plain">
-        <label className="field">
-          <span>誰付錢</span>
-          <select className="input" value={from} onChange={(e) => setFrom(e.target.value)}>
-            {memberOptions}
-          </select>
-        </label>
+        <div className="amount-block">
+          <GroupPatternMark icon={groupPattern(group.pattern).icon} />
+          <span className="amount-block-head">金額（{group.currency}）</span>
+          <label className="amount-block-input">
+            <span>{currencySymbol(group.currency)}</span>
+            <input
+              inputMode="numeric"
+              value={amountText}
+              placeholder="0"
+              aria-label="金額"
+              onChange={(e) => setAmountText(e.target.value.replace(/\D/g, ''))}
+            />
+          </label>
+          {params.get('amount') && !repayment && (
+            <span className="amount-block-sub">結算建議的金額，可以改成實際付的金額</span>
+          )}
+        </div>
 
-        <label className="field">
-          <span>付給誰</span>
-          <select className="input" value={to} onChange={(e) => setTo(e.target.value)}>
-            {memberOptions}
-          </select>
-        </label>
+        <PersonSelect label="付款人" value={from} onChange={setFrom} members={members} me={me} />
+        <PersonSelect label="收款人" value={to} onChange={setTo} members={members} me={me} />
         {from === to && <p className="notice">付款人和收款人不能是同一個人。</p>}
 
         <label className="field">
-          <span>金額（{group.currency}）</span>
-          <input
-            className="input amount-input"
-            inputMode="numeric"
-            value={amountText}
-            placeholder="0"
-            onChange={(e) => setAmountText(e.target.value.replace(/\D/g, ''))}
-          />
-        </label>
-
-        <label className="field">
-          <span>日期時間</span>
+          <span>日期</span>
           <input
             className="input"
             type="datetime-local"
@@ -130,7 +123,7 @@ function RepaymentForm({
       {!readOnly && (
         <>
           <button className="button primary" disabled={!canSave} onClick={save}>
-            儲存
+            記錄這筆還款
           </button>
           {repayment && (
             <button className="button danger" onClick={remove}>

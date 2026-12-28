@@ -58,6 +58,17 @@ export function useGroupMembers(groupId: string | undefined): MemberView[] | und
   }, [groupId])
 }
 
+/** 每個群組目前的人數，給群組卡片用 */
+export function useGroupMemberCounts(): Map<string, number> | undefined {
+  return useLiveQuery(async () => {
+    const counts = new Map<string, number>()
+    for (const m of await db.groupMembers.toArray()) {
+      if (!m.leftAt) counts.set(m.groupId, (counts.get(m.groupId) ?? 0) + 1)
+    }
+    return counts
+  })
+}
+
 /** 這個群組還有沒同步的操作 */
 export function useGroupOutbox(groupId: string | undefined) {
   return useLiveQuery(

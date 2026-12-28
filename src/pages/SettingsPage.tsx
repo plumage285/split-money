@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
+import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
 import { clearLocalData } from '../data/db'
 import OfflineHint from '../components/OfflineHint'
@@ -67,7 +68,9 @@ export default function SettingsPage() {
             aria-label="更換大頭貼"
           >
             <Avatar name={me.displayName} url={me.avatarUrl} size={88} />
-            <span className="avatar-edit">更換</span>
+            <span className="avatar-edit">
+              <Icon name="camera" size={18} stroke={1.8} />
+            </span>
           </button>
           <input
             ref={fileInput}
@@ -93,7 +96,7 @@ export default function SettingsPage() {
             <div className="profile-name-row">
               <span className="profile-name">{me.displayName}</span>
               <button
-                className="link-button"
+                className="button small outline"
                 disabled={!online}
                 onClick={() => setEditingName(true)}
               >
@@ -108,15 +111,22 @@ export default function SettingsPage() {
       <ul className="list">
         <li>
           <Link className="list-item" to="/settings/family">
+            <span className="tint green">
+              <Icon name="family" size={20} stroke={1.6} />
+            </span>
             <span className="grow">家庭</span>
-            <span className="muted">›</span>
+            <Icon name="chev" size={18} stroke={2} className="muted" />
           </Link>
         </li>
+        <li>
+          <button className="list-item" onClick={signOut}>
+            <span className="tint orange">
+              <Icon name="logout" size={20} stroke={1.6} />
+            </span>
+            <span className="grow">登出</span>
+          </button>
+        </li>
       </ul>
-
-      <button className="button secondary" onClick={signOut}>
-        登出
-      </button>
 
       {image && me && (
         <AvatarCropper

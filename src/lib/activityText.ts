@@ -72,6 +72,8 @@ export function describeActivity(
       return { summary: `${actor} 建立了群組「${d.name}」`, details: [] }
     case 'group_renamed':
       return { summary: `${actor} 把群組名稱從「${d.old}」改為「${d.new}」`, details: [] }
+    case 'appearance_changed':
+      return { summary: `${actor} 更換了群組的顏色與背景圖案`, details: [] }
     case 'invite_regenerated':
       return { summary: `${actor} 重新產生了邀請連結`, details: [] }
     case 'member_added':

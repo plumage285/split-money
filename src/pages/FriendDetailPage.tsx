@@ -1,4 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import Icon, { GroupPatternMark } from '../components/Icon'
+import { groupColor, groupPattern } from '../lib/groupTheme'
 import Avatar from '../components/Avatar'
 import { useFriend } from '../data/hooks'
 
@@ -14,7 +16,7 @@ export default function FriendDetailPage() {
     <section>
       <header className="page-header">
         <button className="back" onClick={() => navigate(-1)} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
         <h1 className="grow">朋友</h1>
       </header>
@@ -49,18 +51,22 @@ export default function FriendDetailPage() {
             </div>
           )}
 
-          <div className="card">
+          <div className="stack">
             <h2>共同群組（{data.groups.length}）</h2>
             {data.groups.length === 0 ? (
               <p className="hint">目前沒有共同群組。</p>
             ) : (
-              <ul className="member-list">
+              <ul className="mini-groups">
                 {data.groups.map((g) => (
                   <li key={g.id}>
-                    <Link className="member link-row" to={`/groups/${g.id}`}>
-                      <span className="grow">{g.name}</span>
+                    <Link
+                      className="mini-group"
+                      to={`/groups/${g.id}`}
+                      style={{ background: groupColor(g.color).base }}
+                    >
+                      <GroupPatternMark icon={groupPattern(g.pattern).icon} size={70} />
+                      <span className="mini-group-name">{g.name}</span>
                       {g.archivedAt && <span className="tag">已封存</span>}
-                      <span className="muted">›</span>
                     </Link>
                   </li>
                 ))}

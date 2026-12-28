@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import Icon, { GroupPatternMark } from '../components/Icon'
+import { groupColor, groupPattern } from '../lib/groupTheme'
 import Avatar from '../components/Avatar'
 import { sync } from '../data/sync'
 import { supabase } from '../lib/supabase'
@@ -14,6 +16,8 @@ interface InviteMember {
 interface Invite {
   group_id: string
   name: string
+  color?: string
+  pattern?: string
   archived: boolean
   already_member: boolean
   members: InviteMember[]
@@ -87,8 +91,16 @@ export default function JoinPage() {
   const virtualMembers = invite.members.filter((m) => m.is_virtual)
 
   return (
-    <section>
-      <h1>加入「{invite.name}」</h1>
+    <section className="narrow">
+      <div className="join-block" style={{ background: groupColor(invite.color).base }}>
+        <GroupPatternMark icon={groupPattern(invite.pattern).icon} size={120} />
+        <span className="join-sub">你收到一個群組邀請</span>
+        <h1>{invite.name}</h1>
+        <span className="join-sub">{invite.members.length} 位成員</span>
+      </div>
+      {!invite.archived && virtualMembers.length > 0 && (
+        <h2 className="section-title">你是哪一位？</h2>
+      )}
 
       {invite.archived ? (
         <p className="notice">{errorText.archived}</p>
@@ -109,6 +121,7 @@ export default function JoinPage() {
                 >
                   <Avatar name={m.display_name} size={36} />
                   <span className="grow">我是「{m.display_name}」</span>
+                  <span className="tag">虛擬</span>
                 </button>
               </li>
             ))}
@@ -122,7 +135,7 @@ export default function JoinPage() {
                   aria-hidden="true"
                   style={{ width: 36, height: 36 }}
                 >
-                  ＋
+                  <Icon name="plus" size={18} stroke={2} />
                 </span>
                 <span className="grow">
                   {virtualMembers.length > 0 ? '名單上沒有我，以新成員加入' : '加入群組'}

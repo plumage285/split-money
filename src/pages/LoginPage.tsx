@@ -16,6 +16,43 @@ import {
   isStandalone,
   reopenInExternalBrowser,
 } from '../auth/platform'
+import Brand from '../components/Brand'
+import Icon, { type IconName } from '../components/Icon'
+
+function Feature({
+  icon,
+  tone,
+  title,
+  children,
+}: {
+  icon: IconName
+  tone: 'green' | 'blue' | 'yellow'
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <li className="feature">
+      <span className={`feature-icon ${tone}`}>
+        <Icon name={icon} size={20} stroke={1.6} />
+      </span>
+      <span>
+        <strong>{title}</strong>
+        <span className="hint block">{children}</span>
+      </span>
+    </li>
+  )
+}
+
+function LineMark() {
+  return (
+    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="#FFFFFF"
+        d="M12 3C6.5 3 2 6.6 2 11c0 3.9 3.5 7.2 8.3 7.9.3.1.8.2.9.5.1.3.1.7 0 1l-.1.9c0 .3-.2 1 .9.5s5.9-3.5 8.1-6C21.4 14.2 22 12.7 22 11c0-4.4-4.5-8-10-8z"
+      />
+    </svg>
+  )
+}
 
 const SKIP_INSTALL_KEY = 'skip-install-guide'
 const POLL_INTERVAL_MS = 2000
@@ -32,7 +69,7 @@ export default function LoginPage() {
   if (isLineInAppBrowser) {
     return (
       <div className="login">
-        <h1>拆帳</h1>
+        <h1>討債集團</h1>
         <p>LINE 內建瀏覽器無法安裝 app，正在改用手機的瀏覽器開啟…</p>
         <button className="button secondary" onClick={reopenInExternalBrowser}>
           用瀏覽器開啟
@@ -45,7 +82,7 @@ export default function LoginPage() {
   if (isMobile && !isStandalone() && !skipInstall) {
     return (
       <div className="login">
-        <h1>先把拆帳加入主畫面</h1>
+        <h1>先把討債集團加入主畫面</h1>
         <p className="empty">加入後從主畫面打開，就能像 app 一樣使用，也能離線記帳。</p>
         {isIOS && (
           <ol className="steps">
@@ -53,7 +90,7 @@ export default function LoginPage() {
               點 Safari 下方的「分享」按鈕 <span aria-hidden="true">⬆️</span>
             </li>
             <li>選「加入主畫面」</li>
-            <li>從主畫面打開「拆帳」，再用 LINE 登入</li>
+            <li>從主畫面打開「討債集團」，再用 LINE 登入</li>
           </ol>
         )}
         {isAndroid && (
@@ -62,7 +99,7 @@ export default function LoginPage() {
               點 Chrome 右上角的選單 <span aria-hidden="true">⋮</span>
             </li>
             <li>選「加到主畫面」或「安裝應用程式」</li>
-            <li>從主畫面打開「拆帳」，再用 LINE 登入</li>
+            <li>從主畫面打開「討債集團」，再用 LINE 登入</li>
           </ol>
         )}
         <button
@@ -139,18 +176,40 @@ export function LineLogin() {
   }
 
   return (
-    <div className="login">
-      <h1>拆帳</h1>
-      <p className="empty">朋友出遊、聚會的記帳與分帳</p>
-      {expiredNotice && <p className="notice">登入逾時了，請再按一次登入。</p>}
-      <button className="button line" onClick={onLogin} disabled={!prepared}>
-        {prepared ? '用 LINE 登入' : '準備中…'}
-      </button>
-      {prepareFailed && (
-        <button className="link-button" onClick={prepare}>
-          無法連線，點這裡重試
+    <div className="landing">
+      <header className="landing-top">
+        <Brand />
+      </header>
+      <img className="landing-hero" src="/hero.svg" alt="一個人開心地拿著帳單和錢包" />
+      <h1 className="landing-title">
+        出去玩的帳，
+        <br />
+        交給我們算清楚
+      </h1>
+      <ul className="landing-features">
+        <Feature icon="family" tone="green" title="家人一起算">
+          同一家人合併結算，對外只要一個人付款或收款。
+        </Feature>
+        <Feature icon="plane" tone="blue" title="外幣也能記">
+          日圓、美金都可以，自動帶入當天匯率換算成台幣。
+        </Feature>
+        <Feature icon="check" tone="yellow" title="分帳很簡單">
+          記下誰付了錢，誰該給誰多少馬上算好。
+        </Feature>
+      </ul>
+      <div className="landing-actions">
+        {expiredNotice && <p className="notice">登入逾時了，請再按一次登入。</p>}
+        <button className="button line" onClick={onLogin} disabled={!prepared}>
+          <LineMark />
+          {prepared ? '用 LINE 登入' : '準備中…'}
         </button>
-      )}
+        {prepareFailed && (
+          <button className="link-button" onClick={prepare}>
+            無法連線，點這裡重試
+          </button>
+        )}
+        <p className="hint center">登入後名稱和大頭貼會先帶入 LINE 的設定，之後可以修改</p>
+      </div>
     </div>
   )
 }

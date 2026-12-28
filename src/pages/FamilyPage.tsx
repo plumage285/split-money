@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
 import {
   addFamilyMember,
@@ -43,7 +44,7 @@ export default function FamilyPage() {
     <section>
       <header className="page-header">
         <button className="back" onClick={() => navigate(-1)} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
         <h1>家庭</h1>
       </header>
@@ -254,7 +255,7 @@ function AddMember({
                   aria-hidden="true"
                   style={{ width: 32, height: 32 }}
                 >
-                  ＋
+                  <Icon name="plus" size={16} stroke={2} />
                 </span>
                 <span className="grow">新增虛擬成員「{trimmed}」</span>
               </button>

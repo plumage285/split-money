@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
+import PersonSelect from '../components/PersonSelect'
 import {
   useExpense,
   useGroup,
@@ -14,8 +16,10 @@ import { convertAmount, splitEvenly } from '../domain/settlement'
 import { rateBetween, useRates } from '../data/rates'
 import type { GroupRow } from '../data/db'
 import { CATEGORIES } from '../lib/categories'
+import { groupPattern, groupStyle } from '../lib/groupTheme'
+import { GroupPatternMark } from '../components/Icon'
 import { CURRENCIES } from '../lib/currencies'
-import { formatMoney, fromLocalInput, toLocalInput } from '../lib/format'
+import { currencySymbol, formatMoney, fromLocalInput, toLocalInput } from '../lib/format'
 
 /** 新增 / 編輯帳款（SPEC 5.6） */
 export default function ExpenseFormPage() {
@@ -113,17 +117,86 @@ function ExpenseForm({
   }
 
   return (
-    <section>
+    <section className="narrow" style={groupStyle(group.color)}>
       <header className="page-header">
         <button className="back" onClick={() => navigate(-1)} aria-label="返回">
-          ‹
+          <Icon name="back" size={24} />
         </button>
-        <h1>{expense ? '編輯帳款' : '新增帳款'}</h1>
+        <h1 className="grow">{expense ? '編輯帳款' : '新增帳款'}</h1>
       </header>
 
       {readOnly && <p className="notice">群組已封存，只能查看。</p>}
 
       <fieldset disabled={readOnly} className="plain">
+        <div className="amount-block">
+          <GroupPatternMark icon={groupPattern(group.pattern).icon} />
+          <div className="amount-block-head">
+            <select
+              className="currency-pill"
+              value={currency}
+              aria-label="幣別"
+              onChange={(e) => changeCurrency(e.target.value)}
+            >
+              {currencyOptions(group.currency, currency).map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
+            <span>金額</span>
+          </div>
+          <label className="amount-block-input">
+            <span>{currencySymbol(currency)}</span>
+            <input
+              inputMode="decimal"
+              value={amountText}
+              placeholder="0"
+              aria-label="金額"
+              onChange={(e) => setAmountText(sanitizeAmount(e.target.value))}
+            />
+          </label>
+          {foreign && validAmount && (
+            <span className="amount-block-sub">
+              1 {currency} = {rate} {group.currency}・換算 {formatMoney(amount, group.currency)}
+            </span>
+          )}
+        </div>
+        {foreign && (
+          <div className="rate-box">
+            <label className="rate-row">
+              <span>1 {currency} =</span>
+              <input
+                className="input rate-input"
+                inputMode="decimal"
+                value={rateText}
+                aria-label="匯率"
+                onChange={(e) => setRateText(e.target.value.replace(/[^\d.]/g, ''))}
+              />
+              <span>{group.currency}</span>
+            </label>
+            {suggestedRate ? (
+              <p className="hint">
+                {rates?.date} 的匯率是 {suggestedRate}
+                {Number(rateText) !== suggestedRate && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="link-button"
+                      onClick={() => setRateText(String(suggestedRate))}
+                    >
+                      使用這個匯率
+                    </button>
+                  </>
+                )}
+                <br />
+                可以改成信用卡帳單上的實際匯率。匯率資料來源：ExchangeRate-API
+              </p>
+            ) : (
+              <p className="hint">目前沒有 {currency} 的匯率資料，請手動輸入。</p>
+            )}
+          </div>
+        )}
         <label className="field">
           <span>標題</span>
           <input
@@ -136,104 +209,34 @@ function ExpenseForm({
         </label>
 
         <div className="field">
-          <span>金額</span>
-          <div className="amount-row">
-            <select
-              className="input currency-select"
-              value={currency}
-              aria-label="幣別"
-              onChange={(e) => changeCurrency(e.target.value)}
-            >
-              {currencyOptions(group.currency, currency).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-            <input
-              className="input amount-input"
-              inputMode="decimal"
-              value={amountText}
-              placeholder="0"
-              aria-label="金額"
-              onChange={(e) => setAmountText(sanitizeAmount(e.target.value))}
-            />
-          </div>
-
-          {foreign && (
-            <div className="rate-box">
-              <label className="rate-row">
-                <span>1 {currency} =</span>
-                <input
-                  className="input rate-input"
-                  inputMode="decimal"
-                  value={rateText}
-                  aria-label="匯率"
-                  onChange={(e) => setRateText(e.target.value.replace(/[^\d.]/g, ''))}
-                />
-                <span>{group.currency}</span>
-              </label>
-              {suggestedRate ? (
-                <p className="hint">
-                  {rates?.date} 的匯率是 {suggestedRate}
-                  {Number(rateText) !== suggestedRate && (
-                    <>
-                      {' '}
-                      <button
-                        type="button"
-                        className="link-button"
-                        onClick={() => setRateText(String(suggestedRate))}
-                      >
-                        使用這個匯率
-                      </button>
-                    </>
-                  )}
-                  <br />
-                  可以改成信用卡帳單上的實際匯率。匯率資料來源：ExchangeRate-API
-                </p>
-              ) : (
-                <p className="hint">目前沒有 {currency} 的匯率資料，請手動輸入。</p>
-              )}
-              {validAmount && (
-                <p className="converted">
-                  換算後 <strong>{formatMoney(amount, group.currency)}</strong>
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div className="field">
           <span>分類</span>
-          <div className="category-chips">
+          <div className="category-grid">
             {CATEGORIES.map((c) => (
               <button
                 key={c.key}
                 type="button"
-                className={`category-chip ${category === c.key ? 'selected' : ''}`}
+                aria-pressed={category === c.key}
+                className={`category-option ${category === c.key ? 'selected' : ''}`}
                 onClick={() => setCategory(c.key)}
               >
-                <span aria-hidden="true">{c.icon}</span> {c.label}
+                <Icon name={c.icon} size={20} stroke={1.7} />
+                {c.label}
               </button>
             ))}
           </div>
         </div>
 
-        <label className="field">
-          <span>付款人</span>
-          <select className="input" value={payer} onChange={(e) => setPayer(e.target.value)}>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.displayName}
-                {m.id === me ? '（我）' : ''}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PersonSelect
+          label="誰付的錢"
+          value={payer}
+          onChange={setPayer}
+          members={members}
+          me={me}
+        />
 
         <div className="field">
           <span className="field-row">
-            分攤成員
+            分攤的人
             <button
               type="button"
               className="link-button"
@@ -267,7 +270,7 @@ function ExpenseForm({
         </div>
 
         <label className="field">
-          <span>日期時間</span>
+          <span>日期</span>
           <input
             className="input"
             type="datetime-local"
@@ -280,8 +283,9 @@ function ExpenseForm({
           <span>備註</span>
           <textarea
             className="input"
-            rows={2}
+            rows={3}
             maxLength={500}
+            placeholder="選填，例如：含 10% 服務費"
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />

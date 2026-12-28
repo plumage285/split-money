@@ -71,6 +71,8 @@ export async function createGroup(input: {
   name: string
   currency: string
   members: NewMember[]
+  color?: string
+  pattern?: string
 }): Promise<string> {
   const me = await getMyPersonId()
   const groupId = crypto.randomUUID()
@@ -86,6 +88,8 @@ export async function createGroup(input: {
       inviteToken,
       archivedAt: null,
       createdAt: now,
+      color: input.color ?? 'orange',
+      pattern: input.pattern ?? 'plane',
       pending: true,
     })
     await db.groupMembers.put({ groupId, personId: me, joinedAt: now, leftAt: null, pending: true })
@@ -98,6 +102,8 @@ export async function createGroup(input: {
         p_currency: input.currency,
         p_invite_token: inviteToken,
         p_members: members,
+        p_color: input.color ?? 'orange',
+        p_pattern: input.pattern ?? 'plane',
       },
       groupId,
       createdAt: Date.now(),
@@ -148,6 +154,21 @@ export async function renameGroup(groupId: string, name: string) {
     await db.outbox.add({
       op: 'rename_group',
       args: { p_group_id: groupId, p_name: trimmed },
+      groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+}
+
+/** 改群組顏色與背景圖案，群組成員都可以改，離線也可以 */
+export async function setGroupAppearance(groupId: string, color: string, pattern: string) {
+  await db.transaction('rw', db.groups, db.outbox, async () => {
+    await db.groups.update(groupId, { color, pattern })
+    await db.outbox.add({
+      op: 'set_group_appearance',
+      args: { p_group_id: groupId, p_color: color, p_pattern: pattern },
       groupId,
       createdAt: Date.now(),
       status: 'pending',
