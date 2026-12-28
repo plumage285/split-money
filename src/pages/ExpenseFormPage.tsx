@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
@@ -20,6 +20,7 @@ import { CATEGORIES } from '../lib/categories'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 import { GroupPatternMark } from '../components/Icon'
 import { CURRENCIES } from '../lib/currencies'
+import { receiptErrorMessage, ReceiptScanError, scanReceipt } from '../lib/receipt'
 import {
   currencySymbol,
   formatDate,
@@ -82,6 +83,14 @@ function ExpenseForm({
   )
   const [note, setNote] = useState(expense?.note ?? '')
   const [saving, setSaving] = useState(false)
+  // 收據辨識（SPEC 11.1）
+  const online = useOnline()
+  const photoInput = useRef<HTMLInputElement>(null)
+  const [scanning, setScanning] = useState<{ preview: string; controller: AbortController } | null>(
+    null,
+  )
+  const [scanNote, setScanNote] = useState<ScanNote | null>(null)
+  const [scanned, setScanned] = useState({ amount: false, title: false })
 
   const foreign = currency !== group.currency
   const suggestedRate = rateBetween(rates, currency, group.currency)
@@ -180,6 +189,45 @@ function ExpenseForm({
     navigate(`/groups/${group.id}`, { replace: true })
   }
 
+  const scan = async (file: File) => {
+    const controller = new AbortController()
+    const preview = URL.createObjectURL(file)
+    setScanning({ preview, controller })
+    setScanNote(null)
+    try {
+      const r = await scanReceipt(file, controller.signal)
+      if (controller.signal.aborted) return
+      if (multi && autoTotal) setAutoTotal(false)
+      setAmountText(sanitizeAmount(String(r.total)))
+      if (r.merchant) setTitle(r.merchant)
+      setScanned({ amount: true, title: Boolean(r.merchant) })
+      const left = r.remaining === null ? undefined : `今天還能掃描 ${r.remaining} 次`
+      setScanNote(
+        r.currency && r.currency !== currency
+          ? {
+              kind: 'warn',
+              text: `收據上的幣別好像是 ${r.currency}，表單是 ${currency}，請確認幣別`,
+              sub: '金額照收據填入，幣別不會自動換',
+            }
+          : {
+              kind: 'ok',
+              text: r.merchant
+                ? '已從收據填入金額和店名，請確認後再儲存'
+                : '已從收據填入金額，請確認後再儲存',
+              sub: left,
+            },
+      )
+    } catch (e) {
+      if (controller.signal.aborted) return
+      setScanNote(
+        receiptErrorMessage(e instanceof ReceiptScanError ? e : new ReceiptScanError('failed')),
+      )
+    } finally {
+      URL.revokeObjectURL(preview)
+      setScanning((s) => (s?.controller === controller ? null : s))
+    }
+  }
+
   const remove = async () => {
     if (!expense || !confirm(`確定要刪除「${expense.title}」嗎？`)) return
     await deleteExpense(expense.id)
@@ -213,7 +261,29 @@ function ExpenseForm({
                 </option>
               ))}
             </select>
-            <span>{multi && autoTotal ? '金額・各付款人加總' : '金額'}</span>
+            <span className="grow">{multi && autoTotal ? '金額・各付款人加總' : '金額'}</span>
+            {!readOnly && (
+              <button
+                type="button"
+                className="scan-button"
+                disabled={!online || Boolean(scanning)}
+                onClick={() => photoInput.current?.click()}
+              >
+                <Icon name="camera" size={16} stroke={2} />
+                掃描收據
+              </button>
+            )}
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                e.target.value = ''
+                if (file) void scan(file)
+              }}
+            />
           </div>
           <label className="amount-block-input">
             <span>{currencySymbol(currency)}</span>
@@ -223,7 +293,11 @@ function ExpenseForm({
               readOnly={multi && autoTotal}
               placeholder="0"
               aria-label="金額"
-              onChange={(e) => setAmountText(sanitizeAmount(e.target.value))}
+              className={scanned.amount ? 'scanned' : undefined}
+              onChange={(e) => {
+                setAmountText(sanitizeAmount(e.target.value))
+                setScanned((s) => ({ ...s, amount: false }))
+              }}
             />
           </label>
           {foreign && validAmount && (
@@ -235,6 +309,27 @@ function ExpenseForm({
             <span className="amount-block-sub">原本付的金額不用改，退款另外記在下方</span>
           )}
         </div>
+        {!online && !scanNote && !readOnly && (
+          <p className="scan-hint">沒有網路時不能掃描收據，可以先手動輸入</p>
+        )}
+        {scanNote && (
+          <div className={`scan-note ${scanNote.kind}`} role="status">
+            <Icon
+              name={
+                scanNote.kind === 'ok' ? 'check' : scanNote.kind === 'info' ? 'refresh' : 'alert'
+              }
+              size={18}
+              stroke={2}
+            />
+            <span>
+              {scanNote.text}
+              {scanNote.sub && <small>{scanNote.sub}</small>}
+            </span>
+            <button type="button" aria-label="關閉" onClick={() => setScanNote(null)}>
+              <Icon name="close" size={16} stroke={2} />
+            </button>
+          </div>
+        )}
         {belowRefunded && (
           <p className="notice">
             已經退了 {formatMoney(refunded, group.currency)}，金額不能比這個少。
@@ -279,11 +374,14 @@ function ExpenseForm({
         <label className="field">
           <span>標題</span>
           <input
-            className="input"
+            className={`input ${scanned.title ? 'scanned' : ''}`}
             value={title}
             maxLength={100}
             placeholder="例如：晚餐"
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value)
+              setScanned((s) => ({ ...s, title: false }))
+            }}
           />
         </label>
 
@@ -457,6 +555,9 @@ function ExpenseForm({
           )}
         </>
       )}
+      {scanning && (
+        <ScanOverlay preview={scanning.preview} onCancel={() => scanning.controller.abort()} />
+      )}
     </section>
   )
 }
@@ -578,6 +679,45 @@ function PersonPicker({
       </select>
     </span>
   )
+}
+
+interface ScanNote {
+  kind: 'ok' | 'warn' | 'info' | 'error'
+  text: string
+  sub?: string
+}
+
+/** 讀取收據時整頁蓋一層：縮圖、讀取中、取消 */
+function ScanOverlay({ preview, onCancel }: { preview: string; onCancel: () => void }) {
+  return (
+    <div className="scan-overlay" role="dialog" aria-modal="true" aria-label="讀取收據中">
+      <div className="scan-card">
+        <img src={preview} alt="" className="scan-thumb" />
+        <p className="scan-reading">
+          <span className="scan-spinner" aria-hidden="true" />
+          讀取收據中…
+        </p>
+        <p className="hint">只讀總金額和店名，照片讀完就丟掉，不會儲存</p>
+        <button type="button" className="button secondary" onClick={onCancel}>
+          取消
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(() => navigator.onLine)
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine)
+    window.addEventListener('online', update)
+    window.addEventListener('offline', update)
+    return () => {
+      window.removeEventListener('online', update)
+      window.removeEventListener('offline', update)
+    }
+  }, [])
+  return online
 }
 
 function sanitizeAmount(value: string) {

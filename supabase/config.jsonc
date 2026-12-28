@@ -474,6 +474,10 @@
     // 由排程呼叫；同一天只會真的抓一次，不需要驗證身份
     "update-rates": {
       "verify_jwt": false
+    },
+    // 收據辨識：函式自己用使用者的 token 呼叫 take_receipt_scan 檢查登入
+    "scan-receipt": {
+      "verify_jwt": false
     }
   },
 
