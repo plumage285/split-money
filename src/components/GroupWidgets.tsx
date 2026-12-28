@@ -38,7 +38,7 @@ export function TransferCard({
   const to = persons.get(t.toId)
   const fromName = t.fromId === me ? '你' : (from?.displayName ?? '?')
   const toName = t.toId === me ? '你' : (to?.displayName ?? '?')
-  const iPay = alwaysPay || t.fromId === me
+  const iPay = t.fromId === me
 
   const markPaid = async () => {
     if (!confirm(`確認 ${fromName} 已經付給 ${toName} ${formatMoney(t.amount, currency)}？`)) return
@@ -64,9 +64,10 @@ export function TransferCard({
         <span className="transfer-amount">{formatMoney(t.amount, currency)}</span>
       </span>
       {!readOnly &&
-        (iPay ? (
+        (iPay || alwaysPay ? (
           <Link
-            className="button small dark"
+            // 自己要付的用深色；和自己無關的只有外框
+            className={`button small ${iPay ? 'dark' : 'outline'}`}
             to={`/groups/${groupId}/repayments/new?from=${t.fromId}&to=${t.toId}&amount=${t.amount}`}
           >
             去付款
