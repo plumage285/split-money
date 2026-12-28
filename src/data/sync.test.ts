@@ -252,6 +252,42 @@ describe('帳款同步', () => {
     ])
   })
 
+  it('拉取退款，並把原幣金額轉成數字', async () => {
+    rpc.mockImplementation(async (fn: string) =>
+      fn === 'sync_pull_refunds'
+        ? {
+            data: [
+              {
+                id: 'r1',
+                group_id: 'g1',
+                expense_id: 'e1',
+                received_by_person_id: ME,
+                amount_original: '40.00',
+                amount: 40,
+                occurred_at: '2027-01-02T00:00:00Z',
+                note: null,
+                created_by: ME,
+                created_at: '2027-01-02T00:00:00Z',
+                deleted_at: null,
+              },
+            ],
+            error: null,
+          }
+        : {
+            data: pullResult({ group_ids: ['g1'], expenses: [serverExpense('晚餐')] }),
+            error: null,
+          },
+    )
+    await sync()
+
+    expect(await db.refunds.get('r1')).toMatchObject({
+      expenseId: 'e1',
+      receivedByPersonId: ME,
+      amountOriginal: 40,
+      amount: 40,
+    })
+  })
+
   it('本機還沒上傳的修改不會被伺服器的舊資料覆蓋', async () => {
     setOnline(false)
     await saveExpense({

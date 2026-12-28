@@ -5,11 +5,12 @@ import Icon, { GroupPatternMark } from '../components/Icon'
 import Avatar from '../components/Avatar'
 import OfflineHint from '../components/OfflineHint'
 import SyncBadge from '../components/SyncBadge'
-import type { RepaymentRow } from '../data/db'
+import type { RefundRow, RepaymentRow } from '../data/db'
 import {
   useGroup,
   useGroupActivities,
   useGroupLedger,
+  useSyncStatus,
   useGroupMemberCounts,
   useGroupOutbox,
   useMyPersonId,
@@ -22,6 +23,7 @@ import { describeActivity } from '../lib/activityText'
 import { categoryOf } from '../lib/categories'
 import { describeError } from '../lib/errors'
 import { formatDateTime, formatMoney, formatSigned, formatWithCode } from '../lib/format'
+import { netSplits } from '../domain/refunds'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 
 type Tab = 'records' | 'activities' | 'stats'
@@ -36,11 +38,13 @@ export default function GroupPage() {
   const persons = usePersonsMap()
   const me = useMyPersonId()
   const online = useOnline()
+  const syncStatus = useSyncStatus()
   const memberCount = useGroupMemberCounts()?.get(groupId ?? '') ?? 0
   const [tab, setTab] = useState<Tab>('records')
 
   if (group === undefined || !data || !persons) return null
   if (!group) {
+    if (syncStatus.syncing) return <p className="empty">讀取群組中…</p>
     return (
       <section>
         <p className="empty">找不到這個群組。</p>
@@ -49,7 +53,7 @@ export default function GroupPage() {
     )
   }
 
-  const { ledger, expenses, repayments } = data
+  const { ledger, expenses, repayments, refunds } = data
   const currency = group.currency
   const archived = Boolean(group.archivedAt)
   const nameOf = (id: string) => persons.get(id)?.displayName ?? '（未知）'
@@ -241,6 +245,7 @@ export default function GroupPage() {
                   groupId={group.id}
                   expenses={expenses}
                   repayments={repayments}
+                  refunds={refunds}
                   nameOf={nameOf}
                   me={me}
                   currency={currency}
@@ -284,11 +289,13 @@ export default function GroupPage() {
 type RecordItem =
   | { kind: 'expense'; at: string; created: string; expense: ExpenseView }
   | { kind: 'repayment'; at: string; created: string; repayment: RepaymentRow }
+  | { kind: 'refund'; at: string; created: string; refund: RefundRow; expense: ExpenseView }
 
 function Records({
   groupId,
   expenses,
   repayments,
+  refunds,
   nameOf,
   me,
   currency,
@@ -297,13 +304,21 @@ function Records({
   groupId: string
   expenses: ExpenseView[]
   repayments: RepaymentRow[]
+  refunds: RefundRow[]
   nameOf: (id: string) => string
   me: string | undefined
   currency: string
   memberCount: number
 }) {
-  // 帳款和還款依時間排序，越新越上面（SPEC 5.5）
+  // 帳款、還款和退款依時間排序，越新越上面（SPEC 5.5）
+  const byId = new Map(expenses.map((e) => [e.id, e]))
   const items: RecordItem[] = [
+    ...refunds.flatMap((r) => {
+      const expense = byId.get(r.expenseId)
+      return expense
+        ? [{ kind: 'refund' as const, at: r.occurredAt, created: r.createdAt, refund: r, expense }]
+        : []
+    }),
     ...expenses.map((e) => ({
       kind: 'expense' as const,
       at: e.occurredAt,
@@ -348,6 +363,16 @@ function Records({
                   currency={currency}
                   memberCount={memberCount}
                 />
+              ) : item.kind === 'refund' ? (
+                <RefundRecord
+                  key={item.refund.id}
+                  groupId={groupId}
+                  refund={item.refund}
+                  expense={item.expense}
+                  nameOf={nameOf}
+                  me={me}
+                  currency={currency}
+                />
               ) : (
                 <RepaymentRecord
                   key={item.repayment.id}
@@ -387,8 +412,13 @@ function ExpenseRecord({
   memberCount: number
 }) {
   const involved = me !== undefined && (e.payerPersonId === me || e.splits[me] !== undefined)
-  // 我在這筆帳款的借貸：正數是借出（別人欠我），負數是我欠別人
-  const mine = me ? (e.payerPersonId === me ? e.amount : 0) - (e.splits[me] ?? 0) : 0
+  // 我在這筆帳款的借貸（已扣掉退款）：正數是借出（別人欠我），負數是我欠別人
+  const net = e.refunded > 0 ? netSplits(e.refunded, e.amount, e.splits) : e.splits
+  const receivedByMe = e.refunds
+    .filter((r) => r.receivedByPersonId === me)
+    .reduce((sum, r) => sum + r.amount, 0)
+  const mine = me ? (e.payerPersonId === me ? e.amount : 0) - receivedByMe - (net[me] ?? 0) : 0
+  const fullyRefunded = e.refunded > 0 && e.refunded >= e.amount
   const payer = e.payerPersonId === me ? '你' : nameOf(e.payerPersonId)
   // 不是全部成員一起分攤時，列出分攤的人（自己排第一個）
   const sharers = Object.entries(e.splits)
@@ -410,12 +440,30 @@ function ExpenseRecord({
           <Icon name={categoryOf(e.category).icon} size={20} stroke={1.7} />
         </span>
         <span className="record-main">
-          <span className="record-title">{e.title}</span>
+          <span className="record-title-row">
+            <span className="record-title">{e.title}</span>
+            {e.refunded > 0 && (
+              <span className="tag refund">
+                {fullyRefunded ? '已全額退款' : `已退 ${formatMoney(e.refunded, currency)}`}
+              </span>
+            )}
+          </span>
           <span className="record-sub">
             {payer} 付了{' '}
-            {e.currency === currency
-              ? formatMoney(e.amount, currency)
-              : formatWithCode(e.amountOriginal, e.currency)}
+            {e.refunded > 0 ? (
+              <>
+                <s>
+                  {e.currency === currency
+                    ? formatMoney(e.amount, currency)
+                    : formatWithCode(e.amountOriginal, e.currency)}
+                </s>{' '}
+                → {formatMoney(e.amount - e.refunded, currency)}
+              </>
+            ) : e.currency === currency ? (
+              formatMoney(e.amount, currency)
+            ) : (
+              formatWithCode(e.amountOriginal, e.currency)
+            )}
             {e.pending && ' · 待同步'}
           </span>
           {partial && (
@@ -439,6 +487,42 @@ function ExpenseRecord({
           ) : (
             <span className="record-side-label muted">{involved ? '無借貸' : '不相關'}</span>
           )}
+        </span>
+      </Link>
+    </li>
+  )
+}
+
+/** 退款：「店家退了 NT$4,000 給 小明・富士山一日遊・12月5日」（SPEC 5.6.1） */
+function RefundRecord({
+  groupId,
+  refund: r,
+  expense,
+  nameOf,
+  me,
+  currency,
+}: {
+  groupId: string
+  refund: RefundRow
+  expense: ExpenseView
+  nameOf: (id: string) => string
+  me: string | undefined
+  currency: string
+}) {
+  const to = r.receivedByPersonId === me ? '你' : nameOf(r.receivedByPersonId)
+  return (
+    <li>
+      <Link className="repayment-line" to={`/groups/${groupId}/refunds/${r.id}`}>
+        <span className="refund-icon small" aria-hidden="true">
+          <Icon name="undo" size={12} stroke={2.4} />
+        </span>
+        <span>
+          店家退了 <strong className="amount">{formatMoney(r.amount, currency)}</strong> 給{' '}
+          <strong>{to}</strong>
+        </span>
+        <span className="hint">
+          ・{expense.title}・{shortDate(r.occurredAt)}
+          {r.pending && '・待同步'}
         </span>
       </Link>
     </li>

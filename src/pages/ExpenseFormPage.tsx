@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
 import PersonSelect from '../components/PersonSelect'
@@ -86,7 +86,11 @@ function ExpenseForm({
   const ordered = memberIds.filter((id) => participants.includes(id))
   const splits = validAmount && ordered.length > 0 ? splitEvenly(amount, ordered, payer) : {}
 
-  const canSave = !readOnly && title.trim() && validAmount && ordered.length > 0 && !saving
+  // 已經退了的錢不能比帳款金額多（SPEC 5.6.1）
+  const refunded = expense?.refunded ?? 0
+  const belowRefunded = validAmount && amount < refunded
+  const canSave =
+    !readOnly && title.trim() && validAmount && !belowRefunded && ordered.length > 0 && !saving
 
   const toggle = (id: string) =>
     setParticipants((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
@@ -160,7 +164,15 @@ function ExpenseForm({
               1 {currency} = {rate} {group.currency}・換算 {formatMoney(amount, group.currency)}
             </span>
           )}
+          {refunded > 0 && (
+            <span className="amount-block-sub">原本付的金額不用改，退款另外記在下方</span>
+          )}
         </div>
+        {belowRefunded && (
+          <p className="notice">
+            已經退了 {formatMoney(refunded, group.currency)}，金額不能比這個少。
+          </p>
+        )}
         {foreign && (
           <div className="rate-box">
             <label className="rate-row">
@@ -292,6 +304,8 @@ function ExpenseForm({
         </label>
       </fieldset>
 
+      {expense && <RefundSection group={group} expense={expense} members={members} me={me} />}
+
       {!readOnly && (
         <>
           <button className="button primary" disabled={!canSave} onClick={save}>
@@ -305,6 +319,82 @@ function ExpenseForm({
         </>
       )}
     </section>
+  )
+}
+
+/** 編輯帳款下方的退款區塊：退款列表和「記錄退款」（SPEC 5.6.1） */
+function RefundSection({
+  group,
+  expense,
+  members,
+  me,
+}: {
+  group: GroupRow
+  expense: ExpenseView
+  members: MemberView[]
+  me: string
+}) {
+  const readOnly = Boolean(group.archivedAt)
+  if (readOnly && expense.refunds.length === 0) return null
+  const full = expense.refunded >= expense.amount
+  const name = (id: string) =>
+    id === me ? '你' : (members.find((m) => m.id === id)?.displayName ?? '已離開的成員')
+  return (
+    <div className="refund-section">
+      <div className="refund-head">
+        <h2>退款</h2>
+        {expense.refunds.length > 0 && (
+          <span className="hint">
+            已退 {formatMoney(expense.refunded, group.currency)} /{' '}
+            {formatMoney(expense.amount, group.currency)}
+          </span>
+        )}
+      </div>
+      {expense.refunds.length > 0 && (
+        <ul className="refund-list">
+          {expense.refunds.map((r) => (
+            <li key={r.id}>
+              <Link className="refund-row" to={`/groups/${group.id}/refunds/${r.id}`}>
+                <span className="refund-icon">
+                  <Icon name="undo" size={16} stroke={2} />
+                </span>
+                <span className="grow">
+                  <strong>{name(r.receivedByPersonId)}</strong> 收到退款
+                  <span className="hint block">
+                    {new Date(r.occurredAt).toLocaleDateString('zh-TW', {
+                      month: 'long',
+                      day: 'numeric',
+                    })}
+                    {r.note ? `・${r.note}` : ''}
+                  </span>
+                </span>
+                <strong className="amount">{formatMoney(r.amount, group.currency)}</strong>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!readOnly &&
+        (full ? (
+          <span className="button dashed" aria-disabled="true">
+            ＋ 記錄退款
+          </span>
+        ) : (
+          <Link
+            className="button dashed"
+            to={`/groups/${group.id}/expenses/${expense.id}/refunds/new`}
+          >
+            ＋ 記錄退款
+          </Link>
+        ))}
+      {!readOnly && (
+        <p className="hint">
+          {full
+            ? '已經全額退完了。點退款那一列可以修改或刪除。'
+            : '店家把錢退回來時記在這裡，不用刪掉帳款；可以分好幾次退。'}
+        </p>
+      )}
+    </div>
   )
 }
 

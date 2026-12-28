@@ -12,6 +12,7 @@ import {
   type GroupMemberRow,
   type GroupRow,
   type PersonRow,
+  type RefundRow,
   type RepaymentRow,
 } from './db'
 
@@ -82,6 +83,20 @@ interface ServerRepayment {
   to_person_id: string
   amount: number
   occurred_at: string
+  created_by: string | null
+  created_at: string
+  deleted_at: string | null
+}
+
+interface ServerRefund {
+  id: string
+  group_id: string
+  expense_id: string
+  received_by_person_id: string
+  amount_original: number | string
+  amount: number
+  occurred_at: string
+  note: string | null
   created_by: string | null
   created_at: string
   deleted_at: string | null
@@ -194,6 +209,20 @@ const toRepayment = (r: ServerRepayment): RepaymentRow => ({
   deletedAt: r.deleted_at,
 })
 
+const toRefund = (r: ServerRefund): RefundRow => ({
+  id: r.id,
+  groupId: r.group_id,
+  expenseId: r.expense_id,
+  receivedByPersonId: r.received_by_person_id,
+  amountOriginal: Number(r.amount_original),
+  amount: r.amount,
+  occurredAt: r.occurred_at,
+  note: r.note,
+  createdBy: r.created_by,
+  createdAt: r.created_at,
+  deletedAt: r.deleted_at,
+})
+
 const toActivity = (a: ServerActivity): ActivityRow => ({
   id: a.id,
   groupId: a.group_id,
@@ -281,6 +310,8 @@ async function pull(full = false): Promise<void> {
   const { data, error } = await supabase.rpc('sync_pull', { p_since: since })
   if (error) throw error
   const result = data as PullResult
+  const refunds = await supabase.rpc('sync_pull_refunds', { p_since: since })
+  if (refunds.error) throw refunds.error
 
   const knownGroupIds = (await getMeta<string[]>('groupIds')) ?? []
   const hasNewGroup = result.group_ids.some((id) => !knownGroupIds.includes(id))
@@ -310,6 +341,11 @@ async function pull(full = false): Promise<void> {
     )
     await db.repayments.bulkPut(
       (result.repayments ?? []).filter((r) => !skip.has(r.id)).map(toRepayment),
+    )
+    await db.refunds.bulkPut(
+      (Array.isArray(refunds.data) ? (refunds.data as ServerRefund[]) : [])
+        .filter((r) => !skip.has(r.id))
+        .map(toRefund),
     )
     await db.activities.bulkPut((result.activities ?? []).map(toActivity))
 
@@ -433,6 +469,11 @@ export function startSync() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'group_members' }, scheduleSync)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'expenses' }, scheduleSync)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'repayments' }, scheduleSync)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'expense_refunds' },
+      scheduleSync,
+    )
     .subscribe()
   sync()
 }

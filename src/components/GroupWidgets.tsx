@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import type { PersonRow } from '../data/db'
 import type { ExpenseView } from '../data/hooks'
 import type { Ledger } from '../domain/ledger'
+import { netSplits } from '../domain/refunds'
 import type { Transfer } from '../domain/settlement'
 import { CATEGORIES } from '../lib/categories'
 import { formatMoney, formatSigned } from '../lib/format'
@@ -137,7 +138,10 @@ export function CategoryBreakdown({
   const [mineOnly, setMineOnly] = useState(false)
   const totals = new Map<string, number>()
   for (const e of expenses) {
-    const value = mineOnly ? (me ? (e.splits[me] ?? 0) : 0) : e.amount
+    // 退款已經扣掉的部分不算花費（SPEC 5.6.1）
+    const mine = () =>
+      me ? ((e.refunded > 0 ? netSplits(e.refunded, e.amount, e.splits) : e.splits)[me] ?? 0) : 0
+    const value = mineOnly ? mine() : e.amount - e.refunded
     if (value > 0) totals.set(e.category, (totals.get(e.category) ?? 0) + value)
   }
   const rows = CATEGORIES.map((c) => ({ ...c, value: totals.get(c.key) ?? 0 }))

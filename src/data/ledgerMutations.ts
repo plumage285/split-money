@@ -1,4 +1,4 @@
-import { db, type ExpenseRow, type RepaymentRow } from './db'
+import { db, type ExpenseRow, type RefundRow, type RepaymentRow } from './db'
 import { getMyPersonId } from './mutations'
 import { sync } from './sync'
 
@@ -153,6 +153,78 @@ export async function deleteRepayment(id: string) {
       op: 'delete_repayment',
       args: { p_id: id },
       groupId: repayment.groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+}
+
+export interface RefundInput {
+  id?: string
+  groupId: string
+  expenseId: string
+  receivedByPersonId: string
+  /** 帳款原幣金額 */
+  amountOriginal: number
+  /** 結算幣別金額（整數），用帳款鎖定的匯率換算 */
+  amount: number
+  occurredAt: string
+  note: string
+}
+
+/** 新增或修改退款（SPEC 5.6.1） */
+export async function saveRefund(input: RefundInput): Promise<string> {
+  const me = await getMyPersonId()
+  const id = input.id ?? crypto.randomUUID()
+  const existing = await db.refunds.get(id)
+  const row: RefundRow = {
+    id,
+    groupId: input.groupId,
+    expenseId: input.expenseId,
+    receivedByPersonId: input.receivedByPersonId,
+    amountOriginal: input.amountOriginal,
+    amount: input.amount,
+    occurredAt: input.occurredAt,
+    note: input.note.trim() || null,
+    createdBy: existing?.createdBy ?? me,
+    createdAt: existing?.createdAt ?? new Date().toISOString(),
+    deletedAt: null,
+    pending: true,
+  }
+  await db.transaction('rw', db.refunds, db.outbox, async () => {
+    await db.refunds.put(row)
+    await db.outbox.add({
+      op: 'upsert_refund',
+      args: {
+        p: {
+          id,
+          expense_id: row.expenseId,
+          received_by_person_id: row.receivedByPersonId,
+          amount_original: row.amountOriginal,
+          amount: row.amount,
+          occurred_at: row.occurredAt,
+          note: row.note,
+        },
+      },
+      groupId: row.groupId,
+      createdAt: Date.now(),
+      status: 'pending',
+    })
+  })
+  sync()
+  return id
+}
+
+export async function deleteRefund(id: string) {
+  const refund = await db.refunds.get(id)
+  if (!refund) return
+  await db.transaction('rw', db.refunds, db.outbox, async () => {
+    await db.refunds.update(id, { deletedAt: new Date().toISOString(), pending: true })
+    await db.outbox.add({
+      op: 'delete_refund',
+      args: { p_id: id },
+      groupId: refund.groupId,
       createdAt: Date.now(),
       status: 'pending',
     })

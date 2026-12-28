@@ -75,6 +75,24 @@ export interface RepaymentRow {
   pending?: boolean
 }
 
+/** 帳款的退款（SPEC 5.6.1） */
+export interface RefundRow {
+  id: string
+  groupId: string
+  expenseId: string
+  receivedByPersonId: string
+  /** 帳款原幣金額 */
+  amountOriginal: number
+  /** 結算幣別金額（整數） */
+  amount: number
+  occurredAt: string
+  note: string | null
+  createdBy: string | null
+  createdAt: string
+  deletedAt: string | null
+  pending?: boolean
+}
+
 export interface ActivityRow {
   id: string
   groupId: string
@@ -115,6 +133,8 @@ export type OutboxOp =
   | 'delete_expense'
   | 'upsert_repayment'
   | 'delete_repayment'
+  | 'upsert_refund'
+  | 'delete_refund'
 
 export interface OutboxItem {
   id?: number
@@ -141,6 +161,7 @@ export const db = new Dexie('split-money') as Dexie & {
   expenses: EntityTable<ExpenseRow, 'id'>
   expenseSplits: Table<ExpenseSplitRow, [string, string]>
   repayments: EntityTable<RepaymentRow, 'id'>
+  refunds: EntityTable<RefundRow, 'id'>
   activities: EntityTable<ActivityRow, 'id'>
   families: EntityTable<FamilyRow, 'id'>
   familyMembers: Table<FamilyMemberRow, [string, string]>
@@ -168,8 +189,18 @@ db.version(3).stores({
   groupFamilySettings: '[groupId+familyId], groupId',
 })
 
+db.version(4).stores({
+  refunds: 'id, groupId, expenseId',
+})
+
 /** 帳款、還款、動態這幾張表，刪除群組時要一起清掉 */
-export const ledgerTables = () => [db.expenses, db.expenseSplits, db.repayments, db.activities]
+export const ledgerTables = () => [
+  db.expenses,
+  db.expenseSplits,
+  db.repayments,
+  db.refunds,
+  db.activities,
+]
 
 /** 刪除本機中某個群組的所有資料（需在包含這些表的交易中呼叫） */
 export async function deleteGroupData(groupId: string) {
@@ -177,6 +208,7 @@ export async function deleteGroupData(groupId: string) {
   await db.expenseSplits.where('expenseId').anyOf(expenseIds).delete()
   await db.expenses.where('groupId').equals(groupId).delete()
   await db.repayments.where('groupId').equals(groupId).delete()
+  await db.refunds.where('groupId').equals(groupId).delete()
   await db.activities.where('groupId').equals(groupId).delete()
   await db.groupMembers.where('groupId').equals(groupId).delete()
   await db.groupFamilySettings.where('groupId').equals(groupId).delete()

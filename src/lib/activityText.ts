@@ -51,6 +51,10 @@ export function describeActivity(
 ): ActivityText {
   const d = activity.diff as Snapshot
   const money = (v: unknown) => formatMoney(Number(v), currency)
+  const label = (field: string) =>
+    activity.action.startsWith('refund_') && field === 'to'
+      ? '收到退款的人'
+      : (fieldLabels[field] ?? field)
   const changes = (d.changes ?? {}) as Record<string, { old: unknown; new: unknown }>
   const details = Object.entries(changes)
     // 結算幣別的帳款，原幣金額和金額相同，不重複列出
@@ -64,7 +68,7 @@ export function describeActivity(
     )
     .map(
       ([field, c]) =>
-        `${fieldLabels[field] ?? field}：${describeValue(field, c.old, currency)} → ${describeValue(field, c.new, currency)}`,
+        `${label(field)}：${describeValue(field, c.old, currency)} → ${describeValue(field, c.new, currency)}`,
     )
 
   switch (activity.action) {
@@ -113,6 +117,20 @@ export function describeActivity(
     }
     case 'repayment_deleted':
       return { summary: `${actor} 刪除了還款：${d.from} → ${d.to} ${money(d.amount)}`, details: [] }
+    case 'refund_created':
+      return {
+        summary: `${actor} 記錄了退款：「${d.title}」退了 ${money(d.amount)} 給 ${d.to}`,
+        details: [],
+      }
+    case 'refund_updated': {
+      const s = (d.summary ?? {}) as Snapshot
+      return { summary: `${actor} 修改了「${s.title}」的退款`, details }
+    }
+    case 'refund_deleted':
+      return {
+        summary: `${actor} 刪除了退款：「${d.title}」退給 ${d.to} 的 ${money(d.amount)}`,
+        details: [],
+      }
     default:
       return { summary: `${actor} ${activity.action}`, details: [] }
   }

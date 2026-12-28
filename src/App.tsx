@@ -20,6 +20,7 @@ import JoinLoggedOutPage from './pages/JoinLoggedOutPage'
 import JoinPage from './pages/JoinPage'
 import LoginPage from './pages/LoginPage'
 import NewGroupPage from './pages/NewGroupPage'
+import RefundFormPage from './pages/RefundFormPage'
 import RepaymentFormPage from './pages/RepaymentFormPage'
 import SettingsPage from './pages/SettingsPage'
 import FamilyPage from './pages/FamilyPage'
@@ -61,8 +62,9 @@ function SignedInApp({ userId }: { userId: string }) {
     return stopSync
   }, [userId])
 
-  // 登入前打開的邀請連結：登入後導回去
+  // 登入前打開的邀請連結：登入後導回去（在登入回呼頁時由回呼頁導向）
   useEffect(() => {
+    if (window.location.pathname === '/auth/callback') return
     const redirect = takeRedirect()
     if (redirect) navigate(redirect, { replace: true })
   }, [navigate])
@@ -81,6 +83,11 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/groups/:groupId/settlements" element={<AllSettlementsPage />} />
           <Route path="/groups/:groupId/expenses/new" element={<ExpenseFormPage />} />
           <Route path="/groups/:groupId/expenses/:expenseId" element={<ExpenseFormPage />} />
+          <Route
+            path="/groups/:groupId/expenses/:expenseId/refunds/new"
+            element={<RefundFormPage />}
+          />
+          <Route path="/groups/:groupId/refunds/:refundId" element={<RefundFormPage />} />
           <Route path="/groups/:groupId/repayments/new" element={<RepaymentFormPage />} />
           <Route path="/groups/:groupId/repayments/:repaymentId" element={<RepaymentFormPage />} />
           <Route path="/join/:token" element={<JoinPage />} />

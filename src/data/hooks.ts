@@ -10,6 +10,7 @@ import {
   type FamilyRow,
   type GroupRow,
   type PersonRow,
+  type RefundRow,
 } from './db'
 import { getSyncStatus, subscribeSyncStatus } from './sync'
 
@@ -34,7 +35,11 @@ export function useMyGroups(): GroupRow[] | undefined {
 }
 
 export function useGroup(groupId: string | undefined) {
-  return useLiveQuery(() => (groupId ? db.groups.get(groupId) : undefined), [groupId])
+  // 載入中是 undefined，本機沒有這個群組是 null
+  return useLiveQuery(
+    async () => (groupId ? ((await db.groups.get(groupId)) ?? null) : null),
+    [groupId],
+  )
 }
 
 export interface MemberView extends PersonRow {
@@ -95,7 +100,22 @@ export function usePersonsMap(): Map<string, PersonRow> | undefined {
 
 export interface ExpenseView extends ExpenseRow {
   splits: Record<string, number>
+  /** 這筆帳款的退款（不含已刪除），依時間排序（SPEC 5.6.1） */
+  refunds: RefundRow[]
+  /** 已退的總額（結算幣別） */
+  refunded: number
 }
+
+async function loadRefunds(expenseIds: string[]) {
+  const rows = (await db.refunds.where('expenseId').anyOf(expenseIds).toArray())
+    .filter((r) => !r.deletedAt)
+    .sort((a, b) => a.occurredAt.localeCompare(b.occurredAt))
+  const byExpense = new Map<string, RefundRow[]>()
+  for (const r of rows) byExpense.set(r.expenseId, [...(byExpense.get(r.expenseId) ?? []), r])
+  return { rows, byExpense }
+}
+
+const refundTotal = (rows: RefundRow[]) => rows.reduce((sum, r) => sum + r.amount, 0)
 
 /** 這個群組中開啟家庭模式的家庭，給結算用（SPEC 6.4） */
 async function loadGroupFamilies(groupId: string): Promise<Family[]> {
@@ -128,13 +148,18 @@ async function loadGroupLedger(groupId: string, memberIds: string[]) {
     m[s.personId] = s.share
     byExpense.set(s.expenseId, m)
   }
-  const views: ExpenseView[] = expenses.map((e) => ({ ...e, splits: byExpense.get(e.id) ?? {} }))
+  const refunds = await loadRefunds(expenses.map((e) => e.id))
+  const views: ExpenseView[] = expenses.map((e) => {
+    const list = refunds.byExpense.get(e.id) ?? []
+    return { ...e, splits: byExpense.get(e.id) ?? {}, refunds: list, refunded: refundTotal(list) }
+  })
   const repayments = (await db.repayments.where('groupId').equals(groupId).toArray()).filter(
     (r) => !r.deletedAt,
   )
   return {
     expenses: views,
     repayments,
+    refunds: refunds.rows,
     ledger: buildLedger(memberIds, views, repayments, await loadGroupFamilies(groupId)),
   }
 }
@@ -190,9 +215,12 @@ export function useExpense(expenseId: string | undefined) {
     const expense = await db.expenses.get(expenseId)
     if (!expense) return null
     const splits = await db.expenseSplits.where('expenseId').equals(expenseId).toArray()
+    const refunds = (await loadRefunds([expenseId])).rows
     return {
       ...expense,
       splits: Object.fromEntries(splits.map((s) => [s.personId, s.share])),
+      refunds,
+      refunded: refundTotal(refunds),
     } as ExpenseView
   }, [expenseId])
 }
@@ -201,6 +229,13 @@ export function useRepayment(repaymentId: string | undefined) {
   return useLiveQuery(
     async () => (repaymentId ? ((await db.repayments.get(repaymentId)) ?? null) : undefined),
     [repaymentId],
+  )
+}
+
+export function useRefund(refundId: string | undefined) {
+  return useLiveQuery(
+    async () => (refundId ? ((await db.refunds.get(refundId)) ?? null) : undefined),
+    [refundId],
   )
 }
 

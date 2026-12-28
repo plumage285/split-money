@@ -23,6 +23,10 @@ export const errorText: Record<string, string> = {
   group_unsettled: '還有人沒結清，結清後才能封存',
   member_unsettled: '這位成員還有待收或待付的金額，結清後才能移除',
   cannot_remove_creator: '不能移除建立群組的人',
+  refund_exceeds: '退款加起來不能超過帳款金額',
+  invalid_amount: '金額必須大於 0',
+  not_found: '找不到這筆帳款',
+  conflict: '這筆退款屬於別的帳款',
 }
 
 export function describeError(code: string | undefined) {

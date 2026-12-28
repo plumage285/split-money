@@ -1271,6 +1271,143 @@ textarea.input {
   font-weight: 700;
 }
 
+/* ---------- 退款（SPEC 5.6.1） ---------- */
+
+.refund-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 8px 0 20px;
+}
+
+.refund-section .hint {
+  margin: 0;
+}
+
+.refund-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.refund-head h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.refund-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.refund-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.refund-row .amount {
+  font-variant-numeric: tabular-nums;
+}
+
+.refund-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #f2cf66;
+  border: 1.4px solid var(--ink);
+  color: var(--ink);
+}
+
+.refund-icon.small {
+  width: 18px;
+  height: 18px;
+}
+
+.button.dashed {
+  background: transparent;
+  color: var(--ink);
+  border: 1.5px dashed rgb(35 48 58 / 35%);
+  font-weight: 500;
+  min-height: 48px;
+}
+
+.button.dashed[aria-disabled='true'] {
+  color: var(--muted);
+  border-color: rgb(35 48 58 / 18%);
+  cursor: default;
+}
+
+.link-button.inherit {
+  padding: 0;
+  color: inherit;
+  font-size: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+.refund-context {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.refund-context .record-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.refund-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0 16px;
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--group-soft);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+
+.refund-preview > strong:first-child {
+  margin-bottom: 2px;
+}
+
+.record-title-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.tag.refund {
+  background: #f8e8b8;
+  color: #6b5210;
+  flex-shrink: 0;
+}
+
 .coin circle {
   fill: #7fcb98;
   stroke: var(--ink);
