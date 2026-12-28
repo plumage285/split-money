@@ -42,11 +42,24 @@ export interface AdminUser {
   group_count: number
 }
 
+/** 虛擬成員（沒有用手機的人）；groups 是所在群組的名稱 */
+export interface AdminVirtualPerson {
+  person_id: string
+  display_name: string
+  family_id: string | null
+  groups: string[]
+}
+
 export interface AdminOverview {
   families: AdminFamily[]
   groups: AdminGroup[]
   users: AdminUser[]
+  virtual_persons: AdminVirtualPerson[]
 }
+
+/** 戶長：已有的人（註冊使用者或虛擬成員），或新增一位虛擬成員 */
+export type AdminFamilyHead =
+  { kind: 'existing'; personId: string } | { kind: 'virtual'; displayName: string }
 
 async function rpc<T>(fn: string, args?: Record<string, unknown>): Promise<T> {
   if (!navigator.onLine) throw new Error('需要連上網路才能使用管理後台')
@@ -68,13 +81,20 @@ export function fetchAdminOverview() {
   return rpc<AdminOverview>('admin_overview')
 }
 
-/** 幫別人建立家庭，headPersonId 是戶長 */
-export async function adminCreateFamily(name: string, headPersonId: string) {
+/** 幫別人建立家庭；戶長也是第一位成員，可以是虛擬成員（全家都不用手機時） */
+export async function adminCreateFamily(name: string, head: AdminFamilyHead) {
   const id = crypto.randomUUID()
   await rpc('admin_create_family', {
     p_family_id: id,
     p_name: name.trim(),
-    p_head_person_id: headPersonId,
+    p_head:
+      head.kind === 'existing'
+        ? { kind: 'existing', person_id: head.personId }
+        : {
+            kind: 'virtual',
+            person_id: crypto.randomUUID(),
+            display_name: head.displayName.trim(),
+          },
   })
   await sync()
   return id

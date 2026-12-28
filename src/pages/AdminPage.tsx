@@ -10,6 +10,7 @@ import {
   type AdminFamily,
   type AdminOverview,
   type AdminUser,
+  type AdminVirtualPerson,
 } from '../data/admin'
 import {
   addFamilyMember,
@@ -283,13 +284,23 @@ function useAction(reload: () => Promise<void>) {
   return { busy, error, run }
 }
 
-/** 建立家庭：名稱 + 一位還沒有家庭的註冊使用者當戶長 */
+/** 虛擬成員在選單、搜尋結果中的說明：標出所在群組，同名時才分得出來 */
+function virtualNote(v: AdminVirtualPerson) {
+  return v.groups.length > 0 ? `虛擬・${v.groups.join('、')}` : '虛擬'
+}
+
+/**
+ * 建立家庭：名稱 + 戶長（SPEC 3.4.1）。戶長可以是還沒有家庭的註冊使用者、
+ * 群組裡已有的虛擬成員，或新增一位虛擬成員（全家都不用手機時）。
+ */
 export function AdminNewFamilyPage() {
   const navigate = useNavigate()
   const { data, error: loadError, reload, online } = useOverview()
   const { busy, error, run } = useAction(reload)
   const [name, setName] = useState('')
+  const [mode, setMode] = useState<'existing' | 'virtual'>('existing')
   const [head, setHead] = useState('')
+  const [virtualName, setVirtualName] = useState('')
 
   if (!data) {
     return (
@@ -300,22 +311,48 @@ export function AdminNewFamilyPage() {
     )
   }
 
-  const candidates = data.users.filter((u) => !u.family_id)
-  const members: MemberView[] = candidates.map((u) => ({
-    id: u.person_id,
-    userId: null,
-    displayName: u.display_name,
-    avatarUrl: u.avatar_url,
-    mergedInto: null,
-    joinedAt: u.created_at,
-    pending: false,
-  }))
-  const headId = head || candidates[0]?.person_id || ''
+  // 註冊使用者在前，虛擬成員在後；都只列還沒有家庭的人
+  const candidates: MemberView[] = [
+    ...data.users
+      .filter((u) => !u.family_id)
+      .map((u) => ({
+        id: u.person_id,
+        userId: u.person_id,
+        displayName: u.display_name,
+        avatarUrl: u.avatar_url,
+        mergedInto: null,
+        joinedAt: u.created_at,
+        pending: false,
+      })),
+    ...data.virtual_persons
+      .filter((v) => !v.family_id)
+      .map((v) => ({
+        id: v.person_id,
+        userId: null,
+        displayName: `${v.display_name}（${virtualNote(v)}）`,
+        avatarUrl: null,
+        mergedInto: null,
+        joinedAt: '',
+        pending: false,
+      })),
+  ]
+  const headId = head || candidates[0]?.id || ''
+  const trimmedVirtual = virtualName.trim()
+  const ready =
+    name.trim() &&
+    (mode === 'existing'
+      ? Boolean(headId)
+      : trimmedVirtual.length > 0 && trimmedVirtual.length <= 30)
 
   const create = async () => {
     let id = ''
     const ok = await run(async () => {
-      id = await adminCreateFamily(name, headId)
+      id = await adminCreateFamily(
+        name,
+        mode === 'existing'
+          ? { kind: 'existing', personId: headId }
+          : { kind: 'virtual', displayName: trimmedVirtual },
+      )
     })
     if (ok) navigate(`/settings/admin/families/${id}`, { replace: true })
   }
@@ -334,27 +371,62 @@ export function AdminNewFamilyPage() {
           onChange={(e) => setName(e.target.value)}
         />
       </label>
-      {candidates.length === 0 ? (
-        <p className="notice">所有註冊使用者都已經有家庭了。</p>
-      ) : (
-        <div>
-          <PersonSelect
-            label="戶長"
-            value={headId}
-            onChange={setHead}
-            members={members}
-            me={undefined}
-          />
-          <p className="hint">
-            只能選還沒有家庭的註冊使用者；戶長也是第一位成員，建立後再加入其他家人。
-          </p>
+
+      <div className="field">
+        <span>戶長</span>
+        <div className="segmented" role="tablist">
+          <button
+            role="tab"
+            aria-selected={mode === 'existing'}
+            className={mode === 'existing' ? 'active' : ''}
+            onClick={() => setMode('existing')}
+          >
+            選擇已有的人
+          </button>
+          <button
+            role="tab"
+            aria-selected={mode === 'virtual'}
+            className={mode === 'virtual' ? 'active' : ''}
+            onClick={() => setMode('virtual')}
+          >
+            新增虛擬成員
+          </button>
         </div>
+      </div>
+
+      {mode === 'existing' ? (
+        candidates.length === 0 ? (
+          <p className="notice">所有人都已經有家庭了，可以改成新增虛擬成員。</p>
+        ) : (
+          <div>
+            <PersonSelect
+              label="選擇戶長"
+              value={headId}
+              onChange={setHead}
+              members={candidates}
+              me={undefined}
+            />
+            <p className="hint">
+              可以選還沒有家庭的註冊使用者，或群組裡已有的虛擬成員（括號裡是所在群組）。
+            </p>
+          </div>
+        )
+      ) : (
+        <label className="field">
+          <span>虛擬成員的名字</span>
+          <input
+            className="input"
+            value={virtualName}
+            maxLength={30}
+            placeholder="例如：阿公"
+            onChange={(e) => setVirtualName(e.target.value)}
+          />
+          <span className="hint">全家都不用手機時，戶長也可以是虛擬成員，由其他人幫忙記帳。</span>
+        </label>
       )}
-      <button
-        className="button primary"
-        disabled={busy || !online || !name.trim() || !headId}
-        onClick={create}
-      >
+
+      <p className="hint">戶長也是第一位成員，建立後再加入其他家人。</p>
+      <button className="button primary" disabled={busy || !online || !ready} onClick={create}>
         建立家庭
       </button>
     </section>
@@ -465,13 +537,14 @@ export function AdminFamilyPage() {
         <AddMember
           family={family}
           users={data.users}
+          virtuals={data.virtual_persons}
           families={data.families}
           busy={busy}
           onAdd={(m) => run(() => addFamilyMember(family.id, m))}
         />
       </div>
       <p className="hint">
-        可以搜尋所有註冊使用者，不限和你同群組的人。一人只能在一個家庭，已經有家庭的人要先從原本的家庭移除。移除戶長時，由下一位成員接任。
+        可以搜尋所有註冊使用者和虛擬成員，不限和你同群組的人。一人只能在一個家庭，已經有家庭的人要先從原本的家庭移除。移除戶長時，由下一位成員接任。
       </p>
 
       <button className="button danger" disabled={busy} onClick={destroy}>
@@ -482,15 +555,26 @@ export function AdminFamilyPage() {
   )
 }
 
+/** 搜尋結果：註冊使用者和虛擬成員放在一起 */
+interface Candidate {
+  personId: string
+  displayName: string
+  avatarUrl: string | null
+  familyId: string | null
+  virtual: AdminVirtualPerson | null
+}
+
 function AddMember({
   family,
   users,
+  virtuals,
   families,
   busy,
   onAdd,
 }: {
   family: AdminFamily
   users: AdminUser[]
+  virtuals: AdminVirtualPerson[]
   families: AdminFamily[]
   busy: boolean
   onAdd: (
@@ -501,15 +585,32 @@ function AddMember({
   const trimmed = query.trim()
   const familyName = new Map(families.map((f) => [f.id, f.name]))
   const memberIds = new Set(family.members.map((m) => m.person_id))
+  const candidates: Candidate[] = [
+    ...users.map((u) => ({
+      personId: u.person_id,
+      displayName: u.display_name,
+      avatarUrl: u.avatar_url,
+      familyId: u.family_id,
+      virtual: null,
+    })),
+    ...virtuals.map((v) => ({
+      personId: v.person_id,
+      displayName: v.display_name,
+      avatarUrl: null,
+      familyId: v.family_id,
+      virtual: v,
+    })),
+  ]
   const results = trimmed
-    ? users.filter((u) => !memberIds.has(u.person_id) && matches(u.display_name, trimmed))
+    ? candidates.filter((c) => !memberIds.has(c.personId) && matches(c.displayName, trimmed))
     : []
   const sameName = (name: string) => name.trim().toLowerCase() === trimmed.toLowerCase()
+  // 虛擬成員可能同名（不同群組各有一位「阿公」），所以只擋家庭裡和註冊使用者的同名
   const canAddVirtual =
     trimmed.length > 0 &&
     trimmed.length <= 30 &&
     !family.members.some((m) => sameName(m.display_name)) &&
-    !results.some((u) => sameName(u.display_name))
+    !results.some((c) => !c.virtual && sameName(c.displayName))
 
   const add = async (
     member: { kind: 'existing'; personId: string } | { kind: 'virtual'; displayName: string },
@@ -528,18 +629,26 @@ function AddMember({
       />
       {trimmed && (
         <ul className="search-results">
-          {results.map((u) => (
-            <li key={u.person_id}>
+          {results.map((c) => (
+            <li key={c.personId}>
               <button
                 type="button"
                 className="search-result"
-                disabled={busy || Boolean(u.family_id)}
-                onClick={() => add({ kind: 'existing', personId: u.person_id })}
+                disabled={busy || Boolean(c.familyId)}
+                onClick={() => add({ kind: 'existing', personId: c.personId })}
               >
-                <Avatar name={u.display_name} url={u.avatar_url} size={32} />
-                <span className="grow">{u.display_name}</span>
-                <span className="hint">
-                  {u.family_id ? `已在${familyName.get(u.family_id) ?? '其他家庭'}` : '沒有家庭'}
+                <Avatar name={c.displayName} url={c.avatarUrl} size={32} />
+                <span className="grow admin-main">
+                  <span>
+                    {c.displayName}
+                    {c.virtual && <span className="tag">虛擬</span>}
+                  </span>
+                  {c.virtual && c.virtual.groups.length > 0 && (
+                    <span className="hint ellipsis">{c.virtual.groups.join('、')}</span>
+                  )}
+                </span>
+                <span className="hint nowrap">
+                  {c.familyId ? `已在${familyName.get(c.familyId) ?? '其他家庭'}` : '沒有家庭'}
                 </span>
               </button>
             </li>
