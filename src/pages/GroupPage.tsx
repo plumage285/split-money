@@ -10,6 +10,7 @@ import {
   useGroup,
   useGroupActivities,
   useGroupLedger,
+  useGroupMemberCounts,
   useGroupOutbox,
   useMyPersonId,
   useOnline,
@@ -35,6 +36,7 @@ export default function GroupPage() {
   const persons = usePersonsMap()
   const me = useMyPersonId()
   const online = useOnline()
+  const memberCount = useGroupMemberCounts()?.get(groupId ?? '') ?? 0
   const [tab, setTab] = useState<Tab>('records')
 
   if (group === undefined || !data || !persons) return null
@@ -227,6 +229,7 @@ export default function GroupPage() {
               nameOf={nameOf}
               me={me}
               currency={currency}
+              memberCount={memberCount}
             />
           ) : tab === 'activities' ? (
             <Activities groupId={group.id} nameOf={nameOf} currency={currency} />
@@ -279,6 +282,7 @@ function Records({
   nameOf,
   me,
   currency,
+  memberCount,
 }: {
   groupId: string
   expenses: ExpenseView[]
@@ -286,6 +290,7 @@ function Records({
   nameOf: (id: string) => string
   me: string | undefined
   currency: string
+  memberCount: number
 }) {
   // 帳款和還款依時間排序，越新越上面（SPEC 5.5）
   const items: RecordItem[] = [
@@ -331,6 +336,7 @@ function Records({
                   nameOf={nameOf}
                   me={me}
                   currency={currency}
+                  memberCount={memberCount}
                 />
               ) : (
                 <RepaymentRecord
@@ -361,17 +367,25 @@ function ExpenseRecord({
   nameOf,
   me,
   currency,
+  memberCount,
 }: {
   groupId: string
   expense: ExpenseView
   nameOf: (id: string) => string
   me: string | undefined
   currency: string
+  memberCount: number
 }) {
   const involved = me !== undefined && (e.payerPersonId === me || e.splits[me] !== undefined)
   // 我在這筆帳款的借貸：正數是借出（別人欠我），負數是我欠別人
   const mine = me ? (e.payerPersonId === me ? e.amount : 0) - (e.splits[me] ?? 0) : 0
   const payer = e.payerPersonId === me ? '你' : nameOf(e.payerPersonId)
+  // 不是全部成員一起分攤時，列出分攤的人（自己排第一個）
+  const sharers = Object.entries(e.splits)
+    .filter(([, share]) => share > 0)
+    .map(([id]) => id)
+    .sort((a, b) => Number(b === me) - Number(a === me))
+  const partial = sharers.length < memberCount
 
   return (
     <li>
@@ -394,6 +408,11 @@ function ExpenseRecord({
               : formatWithCode(e.amountOriginal, e.currency)}
             {e.pending && ' · 待同步'}
           </span>
+          {partial && (
+            <span className="record-sharers">
+              分攤：{sharers.map((id) => (id === me ? '你' : nameOf(id))).join('、')}
+            </span>
+          )}
         </span>
         <span className="record-side">
           <span className="record-date">{shortDate(e.occurredAt)}</span>

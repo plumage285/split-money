@@ -1164,6 +1164,14 @@ textarea.input {
   color: var(--muted);
 }
 
+.record-sharers {
+  font-size: 0.75rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .record-side {
   display: flex;
   flex-direction: column;
