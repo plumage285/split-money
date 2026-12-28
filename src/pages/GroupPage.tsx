@@ -216,28 +216,38 @@ export default function GroupPage() {
             >
               動態
             </button>
-            <button className={tab === 'stats' ? 'active' : ''} onClick={() => setTab('stats')}>
+            {/* 電腦版右側已經有花費分類，不需要統計分頁 */}
+            <button
+              className={`mobile-only ${tab === 'stats' ? 'active' : ''}`}
+              onClick={() => setTab('stats')}
+            >
               統計
             </button>
           </div>
 
-          {tab === 'records' ? (
-            <Records
-              groupId={group.id}
-              expenses={expenses}
-              repayments={repayments}
-              nameOf={nameOf}
-              me={me}
-              currency={currency}
-              memberCount={memberCount}
-            />
-          ) : tab === 'activities' ? (
+          {tab === 'activities' ? (
             <Activities groupId={group.id} nameOf={nameOf} currency={currency} />
           ) : (
-            <div className="card">
-              <CategoryBreakdown expenses={expenses} me={me} currency={currency} />
-              <p className="hint">外幣帳款以記帳時鎖定的匯率換算成 {currency}。</p>
-            </div>
+            <>
+              {tab === 'stats' && (
+                <div className="card mobile-only">
+                  <CategoryBreakdown expenses={expenses} me={me} currency={currency} />
+                  <p className="hint">外幣帳款以記帳時鎖定的匯率換算成 {currency}。</p>
+                </div>
+              )}
+              {/* 視窗從手機寬度拉到電腦寬度時，統計分頁改顯示紀錄 */}
+              <div className={tab === 'stats' ? 'desktop-only' : undefined}>
+                <Records
+                  groupId={group.id}
+                  expenses={expenses}
+                  repayments={repayments}
+                  nameOf={nameOf}
+                  me={me}
+                  currency={currency}
+                  memberCount={memberCount}
+                />
+              </div>
+            </>
           )}
         </div>
 
