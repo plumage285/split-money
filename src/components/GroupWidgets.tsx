@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import type { PersonRow } from '../data/db'
 import type { ExpenseView } from '../data/hooks'
-import { saveRepayment } from '../data/ledgerMutations'
 import type { Ledger } from '../domain/ledger'
 import type { Transfer } from '../domain/settlement'
 import { CATEGORIES } from '../lib/categories'
@@ -12,7 +11,7 @@ import Icon from './Icon'
 
 type Persons = Map<string, PersonRow>
 
-/** 「A 付給 B 多少」卡片：自己要付的顯示「去付款」，其他人的顯示「已付款」 */
+/** 「A 付給 B 多少」卡片：「去付款」開啟已填好的還款表單；自己要付的用深色，其他的只有外框 */
 export function TransferCard({
   groupId,
   transfer: t,
@@ -21,7 +20,6 @@ export function TransferCard({
   currency,
   readOnly,
   plain,
-  alwaysPay,
 }: {
   groupId: string
   transfer: Transfer
@@ -31,25 +29,12 @@ export function TransferCard({
   readOnly?: boolean
   /** 白底（家庭內部用） */
   plain?: boolean
-  /** 每一筆都顯示「去付款」（所有人的結算頁） */
-  alwaysPay?: boolean
 }) {
   const from = persons.get(t.fromId)
   const to = persons.get(t.toId)
   const fromName = t.fromId === me ? '你' : (from?.displayName ?? '?')
   const toName = t.toId === me ? '你' : (to?.displayName ?? '?')
   const iPay = t.fromId === me
-
-  const markPaid = async () => {
-    if (!confirm(`確認 ${fromName} 已經付給 ${toName} ${formatMoney(t.amount, currency)}？`)) return
-    await saveRepayment({
-      groupId,
-      fromPersonId: t.fromId,
-      toPersonId: t.toId,
-      amount: t.amount,
-      occurredAt: new Date().toISOString(),
-    })
-  }
 
   return (
     <li className={`transfer-card ${plain ? 'plain' : ''}`}>
@@ -63,20 +48,14 @@ export function TransferCard({
         </span>
         <span className="transfer-amount">{formatMoney(t.amount, currency)}</span>
       </span>
-      {!readOnly &&
-        (iPay || alwaysPay ? (
-          <Link
-            // 自己要付的用深色；和自己無關的只有外框
-            className={`button small ${iPay ? 'dark' : 'outline'}`}
-            to={`/groups/${groupId}/repayments/new?from=${t.fromId}&to=${t.toId}&amount=${t.amount}`}
-          >
-            去付款
-          </Link>
-        ) : (
-          <button className="button small outline" onClick={markPaid}>
-            已付款
-          </button>
-        ))}
+      {!readOnly && (
+        <Link
+          className={`button small ${iPay ? 'dark' : 'outline'}`}
+          to={`/groups/${groupId}/repayments/new?from=${t.fromId}&to=${t.toId}&amount=${t.amount}`}
+        >
+          去付款
+        </Link>
+      )}
     </li>
   )
 }
