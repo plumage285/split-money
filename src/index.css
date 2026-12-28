@@ -2237,8 +2237,11 @@ textarea.input {
   outline: none;
 }
 
+/* 表格在自己的框裡上下左右捲動，表頭和項目欄才固定得住（SPEC 5.5.2） */
 .report-table-wrap {
-  overflow-x: auto;
+  overflow: auto;
+  max-height: calc(100dvh - 180px);
+  overscroll-behavior: contain;
   background: var(--surface);
   border-radius: 14px;
   border: 1px solid #ecebe6;
@@ -2502,6 +2505,13 @@ textarea.input {
 
   .report-table .title-cell {
     max-width: 260px;
+  }
+
+  /* 電腦版合計列也固定在框的底部，捲動時一直看得到 */
+  .report-table tfoot {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
   }
 
   .app {
