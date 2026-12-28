@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import Icon from '../components/Icon'
 import Avatar from '../components/Avatar'
+import { checkIsAdmin } from '../data/admin'
 import { clearLocalData } from '../data/db'
 import OfflineHint from '../components/OfflineHint'
 import { useMe, useOnline } from '../data/hooks'
@@ -27,6 +28,19 @@ export default function SettingsPage() {
   const online = useOnline()
   const [error, setError] = useState<string | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+
+  // 管理後台入口只給管理員（SPEC 3.4.1）；離線時不顯示
+  useEffect(() => {
+    if (!online) return
+    let cancelled = false
+    checkIsAdmin().then((v) => {
+      if (!cancelled) setIsAdmin(v)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [online])
 
   const run = async (action: () => Promise<void>) => {
     setBusy(true)
@@ -118,6 +132,18 @@ export default function SettingsPage() {
             <Icon name="chev" size={18} stroke={2} className="muted" />
           </Link>
         </li>
+        {isAdmin && online && (
+          <li>
+            <Link className="list-item" to="/settings/admin">
+              <span className="tint blue">
+                <Icon name="shield" size={20} stroke={1.6} />
+              </span>
+              <span className="grow">管理後台</span>
+              <span className="tag admin">管理員</span>
+              <Icon name="chev" size={18} stroke={2} className="muted" />
+            </Link>
+          </li>
+        )}
         <li>
           <button className="list-item" onClick={signOut}>
             <span className="tint orange">

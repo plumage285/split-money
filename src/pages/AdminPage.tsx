@@ -1,0 +1,570 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import Avatar from '../components/Avatar'
+import Icon from '../components/Icon'
+import PersonSelect from '../components/PersonSelect'
+import {
+  adminCreateFamily,
+  adminDeleteFamily,
+  fetchAdminOverview,
+  type AdminFamily,
+  type AdminOverview,
+  type AdminUser,
+} from '../data/admin'
+import {
+  addFamilyMember,
+  removeFamilyMember,
+  renameFamily,
+  setFamilyHead,
+} from '../data/familyMutations'
+import { useOnline, type MemberView } from '../data/hooks'
+import { describeError } from '../lib/errors'
+import { formatMoney } from '../lib/format'
+import { groupColor } from '../lib/groupTheme'
+
+/** 管理後台（SPEC 3.4.1）：資料直接向伺服器讀取 */
+
+function useOverview() {
+  const online = useOnline()
+  const [data, setData] = useState<AdminOverview | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const reload = useCallback(async () => {
+    try {
+      setData(await fetchAdminOverview())
+      setError(null)
+    } catch (e) {
+      setError(describeError((e as Error).message))
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!online) return
+    // reload 內的 setState 都在 await 之後
+    // oxlint-disable-next-line react/set-state-in-effect
+    reload()
+  }, [online, reload])
+
+  return { data, error, reload, online }
+}
+
+function Header({ title, back }: { title: string; back?: string }) {
+  const navigate = useNavigate()
+  return (
+    <header className="page-header">
+      <button
+        className="back"
+        onClick={() => (back ? navigate(back) : navigate(-1))}
+        aria-label="返回"
+      >
+        <Icon name="back" size={24} />
+      </button>
+      <h1 className="grow">{title}</h1>
+    </header>
+  )
+}
+
+function Status({ online, error }: { online: boolean; error: string | null }) {
+  if (!online) return <p className="notice">需要連上網路才能使用管理後台。</p>
+  if (error) return <p className="notice error">{error}</p>
+  return <p className="empty">讀取中…</p>
+}
+
+const matches = (text: string, query: string) =>
+  text.toLowerCase().includes(query.trim().toLowerCase())
+
+function shortDate(iso: string | null) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  const today = new Date()
+  if (d.toDateString() === today.toDateString()) return '今天'
+  const yesterday = new Date(today.getTime() - 86400000)
+  if (d.toDateString() === yesterday.toDateString()) return '昨天'
+  return d.getFullYear() === today.getFullYear()
+    ? `${d.getMonth() + 1}/${d.getDate()}`
+    : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
+const fullDate = (iso: string) => {
+  const d = new Date(iso)
+  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
+}
+
+type Tab = 'families' | 'groups' | 'users'
+
+/** 後台首頁：家庭、群組、使用者三個分頁 */
+export default function AdminPage() {
+  const { data, error, online } = useOverview()
+  const [params, setParams] = useSearchParams()
+  const tab = (params.get('tab') as Tab | null) ?? 'families'
+  const [query, setQuery] = useState('')
+
+  const tabs: { key: Tab; label: string; count?: number }[] = [
+    { key: 'families', label: '家庭', count: data?.families.length },
+    { key: 'groups', label: '群組', count: data?.groups.length },
+    { key: 'users', label: '使用者', count: data?.users.length },
+  ]
+
+  return (
+    <section className="narrow admin">
+      <Header title="管理後台" back="/settings" />
+      <div className="segmented" role="tablist">
+        {tabs.map((t) => (
+          <button
+            key={t.key}
+            role="tab"
+            aria-selected={tab === t.key}
+            className={tab === t.key ? 'active' : ''}
+            onClick={() => setParams({ tab: t.key }, { replace: true })}
+          >
+            {t.label}
+            {t.count !== undefined && ` ${t.count}`}
+          </button>
+        ))}
+      </div>
+      <label className="admin-search">
+        <Icon name="search" size={18} stroke={2} />
+        <input placeholder="搜尋名稱" value={query} onChange={(e) => setQuery(e.target.value)} />
+      </label>
+
+      {!data ? (
+        <Status online={online} error={error} />
+      ) : tab === 'families' ? (
+        <FamilyList data={data} query={query} />
+      ) : tab === 'groups' ? (
+        <GroupList data={data} query={query} />
+      ) : (
+        <UserList data={data} query={query} />
+      )}
+    </section>
+  )
+}
+
+function AvatarStack({ members }: { members: AdminFamily['members'] }) {
+  return (
+    <span className="avatar-stack">
+      {members.slice(0, 3).map((m) => (
+        <Avatar key={m.person_id} name={m.display_name} url={m.avatar_url} size={24} />
+      ))}
+    </span>
+  )
+}
+
+function FamilyList({ data, query }: { data: AdminOverview; query: string }) {
+  const families = data.families.filter(
+    (f) => matches(f.name, query) || f.members.some((m) => matches(m.display_name, query)),
+  )
+  return (
+    <>
+      <Link className="button dashed" to="/settings/admin/families/new">
+        ＋ 建立家庭
+      </Link>
+      {families.length === 0 ? (
+        <p className="empty">{query ? '找不到符合的家庭。' : '還沒有任何家庭。'}</p>
+      ) : (
+        <ul className="admin-list">
+          {families.map((f) => (
+            <li key={f.id}>
+              <Link className="admin-row" to={`/settings/admin/families/${f.id}`}>
+                <AvatarStack members={f.members} />
+                <span className="grow admin-main">
+                  <strong>{f.name}</strong>
+                  <span className="hint ellipsis">
+                    {f.members
+                      .map(
+                        (m) =>
+                          m.display_name + (m.person_id === f.head_person_id ? '（戶長）' : ''),
+                      )
+                      .join('、')}
+                  </span>
+                </span>
+                <span className="hint">{f.members.length} 人</span>
+                <Icon name="chev" size={18} stroke={2} className="muted" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">
+        列出系統裡所有家庭。點一個家庭可以改名、加入或移除成員、換戶長、刪除家庭。
+      </p>
+    </>
+  )
+}
+
+function GroupList({ data, query }: { data: AdminOverview; query: string }) {
+  const groups = data.groups.filter(
+    (g) => matches(g.name, query) || matches(g.creator ?? '', query),
+  )
+  return (
+    <>
+      {groups.length === 0 ? (
+        <p className="empty">{query ? '找不到符合的群組。' : '還沒有任何群組。'}</p>
+      ) : (
+        <ul className="admin-list">
+          {groups.map((g) => (
+            <li key={g.id} className="admin-row">
+              <span
+                className="side-dot"
+                style={{ background: groupColor(g.color ?? undefined).base }}
+              />
+              <span className="grow admin-main">
+                <strong>
+                  {g.name}
+                  {g.archived_at && <span className="tag">已封存</span>}
+                </strong>
+                <span className="hint">
+                  {g.creator ?? '—'} 建立・{g.member_count} 人・{g.expense_count} 筆帳款
+                </span>
+              </span>
+              <span className="admin-side">
+                <strong>{formatMoney(g.total, g.currency)}</strong>
+                <span className="hint">總花費</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">列出系統裡所有群組，新的在上面。只能查看；總花費已扣掉退款。</p>
+    </>
+  )
+}
+
+function UserList({ data, query }: { data: AdminOverview; query: string }) {
+  const familyName = new Map(data.families.map((f) => [f.id, f.name]))
+  const users = data.users.filter((u) => matches(u.display_name, query))
+  return (
+    <>
+      {users.length === 0 ? (
+        <p className="empty">找不到符合的使用者。</p>
+      ) : (
+        <ul className="admin-list">
+          {users.map((u) => (
+            <li key={u.person_id} className="admin-row">
+              <Avatar name={u.display_name} url={u.avatar_url} size={40} />
+              <span className="grow admin-main">
+                <strong>
+                  {u.display_name}
+                  {u.is_admin && <span className="tag admin">管理員</span>}
+                  {u.family_id && <span className="tag family">{familyName.get(u.family_id)}</span>}
+                </strong>
+                <span className="hint">
+                  {fullDate(u.created_at)} 註冊・最後登入 {shortDate(u.last_sign_in_at)}
+                </span>
+              </span>
+              <span className="hint nowrap">{u.group_count} 個群組</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">列出所有用 LINE 註冊的人（虛擬成員不算），依註冊時間排序。</p>
+    </>
+  )
+}
+
+/** 執行一個後台操作，完成後重新讀取總覽 */
+function useAction(reload: () => Promise<void>) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const run = async (action: () => Promise<unknown>) => {
+    setBusy(true)
+    setError(null)
+    try {
+      await action()
+      await reload()
+      return true
+    } catch (e) {
+      setError(describeError((e as Error).message))
+      return false
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { busy, error, run }
+}
+
+/** 建立家庭：名稱 + 一位還沒有家庭的註冊使用者當戶長 */
+export function AdminNewFamilyPage() {
+  const navigate = useNavigate()
+  const { data, error: loadError, reload, online } = useOverview()
+  const { busy, error, run } = useAction(reload)
+  const [name, setName] = useState('')
+  const [head, setHead] = useState('')
+
+  if (!data) {
+    return (
+      <section className="narrow">
+        <Header title="建立家庭" />
+        <Status online={online} error={loadError} />
+      </section>
+    )
+  }
+
+  const candidates = data.users.filter((u) => !u.family_id)
+  const members: MemberView[] = candidates.map((u) => ({
+    id: u.person_id,
+    userId: null,
+    displayName: u.display_name,
+    avatarUrl: u.avatar_url,
+    mergedInto: null,
+    joinedAt: u.created_at,
+    pending: false,
+  }))
+  const headId = head || candidates[0]?.person_id || ''
+
+  const create = async () => {
+    let id = ''
+    const ok = await run(async () => {
+      id = await adminCreateFamily(name, headId)
+    })
+    if (ok) navigate(`/settings/admin/families/${id}`, { replace: true })
+  }
+
+  return (
+    <section className="narrow">
+      <Header title="建立家庭" />
+      {error && <p className="notice error">{error}</p>}
+      <label className="field">
+        <span>家庭名稱</span>
+        <input
+          className="input"
+          value={name}
+          maxLength={30}
+          placeholder="例如：王家"
+          onChange={(e) => setName(e.target.value)}
+        />
+      </label>
+      {candidates.length === 0 ? (
+        <p className="notice">所有註冊使用者都已經有家庭了。</p>
+      ) : (
+        <div>
+          <PersonSelect
+            label="戶長"
+            value={headId}
+            onChange={setHead}
+            members={members}
+            me={undefined}
+          />
+          <p className="hint">
+            只能選還沒有家庭的註冊使用者；戶長也是第一位成員，建立後再加入其他家人。
+          </p>
+        </div>
+      )}
+      <button
+        className="button primary"
+        disabled={busy || !online || !name.trim() || !headId}
+        onClick={create}
+      >
+        建立家庭
+      </button>
+    </section>
+  )
+}
+
+/** 家庭詳細：改名、成員、戶長、刪除 */
+export function AdminFamilyPage() {
+  const { familyId } = useParams()
+  const navigate = useNavigate()
+  const { data, error: loadError, reload, online } = useOverview()
+  const { busy: running, error, run } = useAction(reload)
+  const busy = running || !online
+  const family = data?.families.find((f) => f.id === familyId)
+
+  if (!data) {
+    return (
+      <section className="narrow">
+        <Header title="家庭" back="/settings/admin" />
+        <Status online={online} error={loadError} />
+      </section>
+    )
+  }
+  if (!family) {
+    return (
+      <section className="narrow">
+        <Header title="家庭" back="/settings/admin" />
+        <p className="empty">找不到這個家庭，可能已經被刪除。</p>
+      </section>
+    )
+  }
+
+  const rename = () => {
+    const name = prompt('新的家庭名稱', family.name)?.trim()
+    if (!name || name === family.name) return
+    if (name.length > 30) return alert('家庭名稱最多 30 個字')
+    run(() => renameFamily(family.id, name))
+  }
+
+  const remove = (personId: string, name: string) => {
+    const last = family.members.length === 1
+    const message = last
+      ? `「${name}」是最後一位成員，移除後「${family.name}」會被刪除。確定嗎？`
+      : `確定要把「${name}」移出「${family.name}」嗎？`
+    if (confirm(message)) run(() => removeFamilyMember(family.id, personId))
+  }
+
+  const destroy = async () => {
+    if (
+      !confirm(
+        `確定要刪除「${family.name}」嗎？不會刪掉任何帳款；有開家庭模式的群組會改回每個人各自結算。`,
+      )
+    )
+      return
+    if (await run(() => adminDeleteFamily(family.id))) {
+      navigate('/settings/admin', { replace: true })
+    }
+  }
+
+  return (
+    <section className="narrow">
+      <Header title={family.name} back="/settings/admin" />
+      {error && <p className="notice error">{error}</p>}
+      {!online && <p className="notice">需要連上網路才能修改家庭。</p>}
+
+      <div className="card">
+        <div className="row">
+          <h2 className="grow">{family.name}</h2>
+          <button className="link-button" disabled={busy} onClick={rename}>
+            改名
+          </button>
+        </div>
+        <ul className="list">
+          {family.members.map((m) => {
+            const isHead = m.person_id === family.head_person_id
+            return (
+              <li key={m.person_id} className="list-item">
+                <Avatar name={m.display_name} url={m.avatar_url} size={36} />
+                <span className="grow">
+                  {m.display_name}
+                  {isHead && <span className="tag family">戶長</span>}
+                  {m.is_virtual && <span className="tag">虛擬</span>}
+                </span>
+                {!isHead && (
+                  <button
+                    className="link-button"
+                    disabled={busy}
+                    onClick={() => run(() => setFamilyHead(family.id, m.person_id))}
+                  >
+                    設為戶長
+                  </button>
+                )}
+                <button
+                  className="link-button danger"
+                  disabled={busy}
+                  onClick={() => remove(m.person_id, m.display_name)}
+                >
+                  移除
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+
+      <div className="card">
+        <h2>加入成員</h2>
+        <AddMember
+          family={family}
+          users={data.users}
+          families={data.families}
+          busy={busy}
+          onAdd={(m) => run(() => addFamilyMember(family.id, m))}
+        />
+      </div>
+      <p className="hint">
+        可以搜尋所有註冊使用者，不限和你同群組的人。一人只能在一個家庭，已經有家庭的人要先從原本的家庭移除。移除戶長時，由下一位成員接任。
+      </p>
+
+      <button className="button danger" disabled={busy} onClick={destroy}>
+        刪除這個家庭
+      </button>
+      <p className="hint">刪除家庭不會刪掉任何帳款；有開家庭模式的群組會改回每個人各自結算。</p>
+    </section>
+  )
+}
+
+function AddMember({
+  family,
+  users,
+  families,
+  busy,
+  onAdd,
+}: {
+  family: AdminFamily
+  users: AdminUser[]
+  families: AdminFamily[]
+  busy: boolean
+  onAdd: (
+    member: { kind: 'existing'; personId: string } | { kind: 'virtual'; displayName: string },
+  ) => Promise<boolean>
+}) {
+  const [query, setQuery] = useState('')
+  const trimmed = query.trim()
+  const familyName = new Map(families.map((f) => [f.id, f.name]))
+  const memberIds = new Set(family.members.map((m) => m.person_id))
+  const results = trimmed
+    ? users.filter((u) => !memberIds.has(u.person_id) && matches(u.display_name, trimmed))
+    : []
+  const sameName = (name: string) => name.trim().toLowerCase() === trimmed.toLowerCase()
+  const canAddVirtual =
+    trimmed.length > 0 &&
+    trimmed.length <= 30 &&
+    !family.members.some((m) => sameName(m.display_name)) &&
+    !results.some((u) => sameName(u.display_name))
+
+  const add = async (
+    member: { kind: 'existing'; personId: string } | { kind: 'virtual'; displayName: string },
+  ) => {
+    if (await onAdd(member)) setQuery('')
+  }
+
+  return (
+    <div className="member-picker">
+      <input
+        className="input"
+        placeholder="搜尋名字"
+        value={query}
+        disabled={busy}
+        onChange={(e) => setQuery(e.target.value)}
+      />
+      {trimmed && (
+        <ul className="search-results">
+          {results.map((u) => (
+            <li key={u.person_id}>
+              <button
+                type="button"
+                className="search-result"
+                disabled={busy || Boolean(u.family_id)}
+                onClick={() => add({ kind: 'existing', personId: u.person_id })}
+              >
+                <Avatar name={u.display_name} url={u.avatar_url} size={32} />
+                <span className="grow">{u.display_name}</span>
+                <span className="hint">
+                  {u.family_id ? `已在${familyName.get(u.family_id) ?? '其他家庭'}` : '沒有家庭'}
+                </span>
+              </button>
+            </li>
+          ))}
+          {canAddVirtual && (
+            <li>
+              <button
+                type="button"
+                className="search-result"
+                disabled={busy}
+                onClick={() => add({ kind: 'virtual', displayName: trimmed })}
+              >
+                <span
+                  className="avatar placeholder add"
+                  aria-hidden="true"
+                  style={{ width: 32, height: 32 }}
+                >
+                  <Icon name="plus" size={16} stroke={2} />
+                </span>
+                <span className="grow">新增虛擬成員「{trimmed}」</span>
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
+  )
+}

@@ -24,6 +24,7 @@ import RefundFormPage from './pages/RefundFormPage'
 import RepaymentFormPage from './pages/RepaymentFormPage'
 import SettingsPage from './pages/SettingsPage'
 import FamilyPage from './pages/FamilyPage'
+import AdminPage, { AdminFamilyPage, AdminNewFamilyPage } from './pages/AdminPage'
 import AllSettlementsPage from './pages/AllSettlementsPage'
 import AppearancePage from './pages/AppearancePage'
 
@@ -97,6 +98,9 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/friends/:personId" element={<FriendDetailPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/settings/family" element={<FamilyPage />} />
+          <Route path="/settings/admin" element={<AdminPage />} />
+          <Route path="/settings/admin/families/new" element={<AdminNewFamilyPage />} />
+          <Route path="/settings/admin/families/:familyId" element={<AdminFamilyPage />} />
           <Route path="*" element={<Navigate to="/groups" replace />} />
         </Routes>
       </main>

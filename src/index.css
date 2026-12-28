@@ -584,6 +584,111 @@ textarea.input {
   background: #f7e9e1;
 }
 
+.tint.blue {
+  background: #e3ecf5;
+}
+
+/* ---------- 管理後台（SPEC 3.4.1） ---------- */
+
+.admin-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin: 14px 0;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.admin-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  outline: none;
+}
+
+.admin-list {
+  list-style: none;
+  margin: 14px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.admin-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.admin-main strong {
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.admin-main .tag {
+  margin-left: 2px;
+}
+
+.admin-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.avatar-stack {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.avatar-stack > * + * {
+  margin-left: -8px;
+  box-shadow: 0 0 0 2px var(--surface);
+  border-radius: 50%;
+}
+
+.ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.tag.admin {
+  background: #e7eef6;
+  color: #2f5d8a;
+}
+
+.admin .button.dashed {
+  margin-bottom: 4px;
+}
+
 .member-list {
   list-style: none;
   margin: 0 0 12px;
