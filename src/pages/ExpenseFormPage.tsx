@@ -20,7 +20,7 @@ import { CATEGORIES } from '../lib/categories'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 import { GroupPatternMark } from '../components/Icon'
 import { CURRENCIES } from '../lib/currencies'
-import { receiptErrorMessage, ReceiptScanError, scanReceipt } from '../lib/receipt'
+import { notesWithItems, receiptErrorMessage, ReceiptScanError, scanReceipt } from '../lib/receipt'
 import {
   currencySymbol,
   formatDate,
@@ -90,7 +90,7 @@ function ExpenseForm({
     null,
   )
   const [scanNote, setScanNote] = useState<ScanNote | null>(null)
-  const [scanned, setScanned] = useState({ amount: false, title: false })
+  const [scanned, setScanned] = useState({ amount: false, title: false, note: false })
 
   const foreign = currency !== group.currency
   const suggestedRate = rateBetween(rates, currency, group.currency)
@@ -200,8 +200,22 @@ function ExpenseForm({
       if (multi && autoTotal) setAutoTotal(false)
       setAmountText(sanitizeAmount(String(r.total)))
       if (r.merchant) setTitle(r.merchant)
-      setScanned({ amount: true, title: Boolean(r.merchant) })
-      const left = r.remaining === null ? undefined : `今天還能掃描 ${r.remaining} 次`
+      // 明細接在原本的備註後面（SPEC 11.1「讀取明細」）
+      const withItems = notesWithItems(note, r.items, r.total, currency)
+      if (withItems) setNote(withItems.note)
+      setScanned({ amount: true, title: Boolean(r.merchant), note: Boolean(withItems) })
+      const filled = withItems
+        ? `已從收據填入金額${r.merchant ? '、店名' : ''}和 ${withItems.added} 個品項，請確認後再儲存`
+        : r.merchant
+          ? '已從收據填入金額和店名，請確認後再儲存'
+          : '已從收據填入金額，請確認後再儲存'
+      // 剩 5 次以下才提醒還能掃描幾次
+      const left =
+        r.remaining !== null && r.remaining <= 5
+          ? `今天還能掃描 ${r.remaining} 次`
+          : withItems
+            ? '品項寫在下面的備註'
+            : undefined
       setScanNote(
         r.currency && r.currency !== currency
           ? {
@@ -209,13 +223,7 @@ function ExpenseForm({
               text: `收據上的幣別好像是 ${r.currency}，表單是 ${currency}，請確認幣別`,
               sub: '金額照收據填入，幣別不會自動換',
             }
-          : {
-              kind: 'ok',
-              text: r.merchant
-                ? '已從收據填入金額和店名，請確認後再儲存'
-                : '已從收據填入金額，請確認後再儲存',
-              sub: left,
-            },
+          : { kind: 'ok', text: filled, sub: left },
       )
     } catch (e) {
       if (controller.signal.aborted) return
@@ -531,12 +539,15 @@ function ExpenseForm({
         <label className="field">
           <span>備註</span>
           <textarea
-            className="input"
-            rows={3}
+            className={`input ${scanned.note ? 'scanned' : ''}`}
+            rows={Math.min(10, Math.max(3, note.split('\n').length + 2))}
             maxLength={500}
             placeholder="選填，例如：含 10% 服務費"
             value={note}
-            onChange={(e) => setNote(e.target.value)}
+            onChange={(e) => {
+              setNote(e.target.value)
+              setScanned((s) => ({ ...s, note: false }))
+            }}
           />
         </label>
       </fieldset>

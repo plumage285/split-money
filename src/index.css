@@ -805,6 +805,106 @@ textarea.input {
   color: #2f5d8a;
 }
 
+/* 管理後台・設定分頁 */
+.admin-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-settings-label {
+  margin: 4px 4px 0;
+  font-size: 0.875rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.admin-settings-card {
+  border-radius: 14px;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.admin-setting {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+
+.admin-setting + .admin-setting {
+  border-top: 1px solid #eeede8;
+}
+
+.admin-setting-title {
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.admin-setting-number {
+  width: 96px;
+  height: 44px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.admin-setting-number input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--ink);
+  text-align: right;
+  outline: none;
+}
+
+.admin-setting-number:has(input[aria-invalid='true']) {
+  box-shadow: inset 0 0 0 2px var(--negative);
+}
+
+.admin-setting-error {
+  margin: -6px 16px 12px;
+  text-align: right;
+}
+
+.admin-settings-usage {
+  display: flex;
+  justify-content: space-between;
+  margin: 4px 4px 0;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.admin-settings-usage strong {
+  color: var(--ink);
+}
+
+.admin-settings .hint {
+  margin: 0 4px;
+}
+
+.admin-settings-saved {
+  margin: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  color: var(--positive);
+}
+
 .admin .button.dashed {
   margin-bottom: 4px;
 }

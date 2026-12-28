@@ -98,6 +98,25 @@ export function fetchAdminOverview() {
   return rpc<AdminOverview>('admin_overview')
 }
 
+/** 管理後台「設定」分頁（SPEC 3.4.1）：收據辨識的設定和今天的用量 */
+export interface AdminSettings {
+  receipt_items: boolean
+  receipt_daily_limit: number
+  scans_today: number
+  scanners_today: number
+}
+
+export function fetchAdminSettings() {
+  return rpc<AdminSettings>('admin_get_settings')
+}
+
+export async function adminSetSetting(
+  key: 'receipt_items' | 'receipt_daily_limit',
+  value: boolean | number,
+) {
+  await rpc('admin_set_setting', { p_key: key, p_value: value })
+}
+
 /** 幫別人建立家庭；戶長也是第一位成員，可以是虛擬成員（全家都不用手機時） */
 export async function adminCreateFamily(name: string, head: AdminFamilyHead) {
   const id = crypto.randomUUID()

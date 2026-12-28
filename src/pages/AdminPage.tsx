@@ -6,8 +6,11 @@ import PersonSelect from '../components/PersonSelect'
 import {
   adminCreateFamily,
   adminDeleteFamily,
+  adminSetSetting,
   fetchAdminOverview,
+  fetchAdminSettings,
   type AdminFamily,
+  type AdminSettings,
   type AdminOverview,
   type AdminUser,
   type AdminVirtualPerson,
@@ -76,9 +79,9 @@ const matches = (text: string, query: string) =>
 
 const lastSignIn = (iso: string | null) => (iso ? formatDate(iso) : '—')
 
-type Tab = 'families' | 'groups' | 'users'
+type Tab = 'families' | 'groups' | 'users' | 'settings'
 
-/** 後台首頁：家庭、群組、使用者三個分頁 */
+/** 後台首頁：家庭、群組、使用者、設定四個分頁 */
 export default function AdminPage() {
   const { data, error, online } = useOverview()
   const [params, setParams] = useSearchParams()
@@ -89,6 +92,7 @@ export default function AdminPage() {
     { key: 'families', label: '家庭', count: data?.families.length },
     { key: 'groups', label: '群組', count: data?.groups.length },
     { key: 'users', label: '使用者', count: data?.users.length },
+    { key: 'settings', label: '設定' },
   ]
 
   return (
@@ -108,12 +112,16 @@ export default function AdminPage() {
           </button>
         ))}
       </div>
-      <label className="admin-search">
-        <Icon name="search" size={18} stroke={2} />
-        <input placeholder="搜尋名稱" value={query} onChange={(e) => setQuery(e.target.value)} />
-      </label>
+      {tab !== 'settings' && (
+        <label className="admin-search">
+          <Icon name="search" size={18} stroke={2} />
+          <input placeholder="搜尋名稱" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+      )}
 
-      {!data ? (
+      {tab === 'settings' ? (
+        <SettingsTab online={online} />
+      ) : !data ? (
         <Status online={online} error={error} />
       ) : tab === 'families' ? (
         <FamilyList data={data} query={query} />
@@ -123,6 +131,129 @@ export default function AdminPage() {
         <UserList data={data} query={query} />
       )}
     </section>
+  )
+}
+
+/** 設定分頁：收據辨識要不要讀明細、每人每天可以掃描幾次（SPEC 3.4.1、11.1） */
+function SettingsTab({ online }: { online: boolean }) {
+  const [settings, setSettings] = useState<AdminSettings | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [limitText, setLimitText] = useState('')
+  const [limitError, setLimitError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    try {
+      const s = await fetchAdminSettings()
+      setSettings(s)
+      setLimitText(String(s.receipt_daily_limit))
+      setError(null)
+    } catch (e) {
+      setError(describeError((e as Error).message))
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!online) return
+    // load 內的 setState 都在 await 之後
+    // oxlint-disable-next-line react/set-state-in-effect
+    load()
+  }, [online, load])
+
+  if (!settings) return <Status online={online} error={error} />
+
+  const save = async (
+    key: 'receipt_items' | 'receipt_daily_limit',
+    value: boolean | number,
+    message: string,
+  ) => {
+    setSaved(null)
+    try {
+      await adminSetSetting(key, value)
+      setSettings({ ...settings, [key]: value })
+      setSaved(message)
+      setError(null)
+    } catch (e) {
+      setError(describeError((e as Error).message))
+    }
+  }
+
+  const saveLimit = () => {
+    const n = Number(limitText)
+    if (!/^\d+$/.test(limitText) || n < 1 || n > 100) {
+      setLimitError('請輸入 1～100')
+      return
+    }
+    setLimitError(null)
+    if (n !== settings.receipt_daily_limit)
+      void save('receipt_daily_limit', n, `已改成每人每天 ${n} 次`)
+  }
+
+  return (
+    <div className="admin-settings">
+      <h2 className="admin-settings-label">收據辨識</h2>
+      <div className="admin-settings-card">
+        <label className="admin-setting">
+          <span className="grow">
+            <span className="admin-setting-title">讀取明細</span>
+            <span className="hint block">
+              把每個品項和金額寫進備註，品名附中文翻譯。關掉後只讀總金額和店名。
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="switch"
+            checked={settings.receipt_items}
+            disabled={!online}
+            onChange={(e) =>
+              void save(
+                'receipt_items',
+                e.target.checked,
+                e.target.checked ? '已開啟讀取明細' : '已關閉讀取明細',
+              )
+            }
+          />
+        </label>
+        <div className="admin-setting">
+          <label className="grow" htmlFor="receipt-limit">
+            <span className="admin-setting-title">每人每天次數</span>
+            <span className="hint block">
+              輸入 1～100。整個專案共用 Gemini 的免費額度，設太高可能被一兩個人用光。
+            </span>
+          </label>
+          <span className="admin-setting-number">
+            <input
+              id="receipt-limit"
+              inputMode="numeric"
+              value={limitText}
+              disabled={!online}
+              aria-invalid={Boolean(limitError)}
+              onChange={(e) => setLimitText(e.target.value.replace(/[^\d]/g, '').slice(0, 3))}
+              onBlur={saveLimit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur()
+              }}
+            />
+            次
+          </span>
+        </div>
+        {limitError && <p className="notice admin-setting-error">{limitError}</p>}
+      </div>
+      <p className="admin-settings-usage">
+        <span>今天全部已掃描</span>
+        <span>
+          <strong>{settings.scans_today}</strong> 次・{settings.scanners_today} 人
+        </span>
+      </p>
+      <p className="hint">改了馬上生效，不用重新部署。每人次數在台灣時間午夜重置。</p>
+      {error && <p className="notice error">{error}</p>}
+      {saved && !error && (
+        <p className="admin-settings-saved" role="status">
+          <Icon name="check" size={16} stroke={2.2} />
+          {saved}
+        </p>
+      )}
+    </div>
   )
 }
 
