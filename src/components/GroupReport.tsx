@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   reportMismatch,
@@ -49,6 +49,35 @@ export default function GroupReport({
   const [person, setPerson] = useState('')
   const [query, setQuery] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement>(null)
+
+  // 左右捲動時一次移動一整欄（像 Excel 的凍結窗格），欄位不會被固定的項目欄遮掉一半：
+  // 捲動的對齊位置要讓出固定欄的寬度，寬度會隨內容和視窗改變，所以量出來設定
+  useLayoutEffect(() => {
+    const wrap = wrapRef.current
+    if (!wrap) return
+    const update = () => {
+      const pinned = wrap.querySelector('thead .sticky-col.second')
+      const date = wrap.querySelector<HTMLElement>('thead .sticky-col:not(.second)')
+      if (!pinned) return
+      // 日期欄寬度跟著內容，項目欄固定在它右邊
+      wrap.style.setProperty('--date-w', `${date?.offsetWidth ?? 0}px`)
+      const left = wrap.getBoundingClientRect().left + wrap.clientLeft
+      const edge = Math.round(pinned.getBoundingClientRect().right - left)
+      wrap.style.scrollPaddingLeft = `${edge}px`
+      // 表格比框寬時，最後面留一段空白，最右邊的欄也能對齊到固定欄旁邊
+      const spacer = wrap.querySelector<HTMLElement>('thead .report-spacer')
+      const current = spacer?.offsetWidth ?? 0
+      const overflowing = wrap.scrollWidth - current > wrap.clientWidth + 1
+      wrap.style.setProperty('--spacer-w', overflowing ? `${edge}px` : '0px')
+    }
+    update()
+    const observer = new ResizeObserver(update)
+    observer.observe(wrap)
+    const table = wrap.querySelector('table')
+    if (table) observer.observe(table)
+    return () => observer.disconnect()
+  })
 
   const people = report.personIds
   const title = (row: ReportRow) =>
@@ -104,6 +133,7 @@ export default function GroupReport({
           {colored ? signed(values[id]) : plain(values[id])}
         </td>
       ))}
+      <td className="report-spacer" aria-hidden="true" />
     </tr>
   )
 
@@ -177,7 +207,7 @@ export default function GroupReport({
         </label>
       </div>
 
-      <div className="report-table-wrap">
+      <div className="report-table-wrap" ref={wrapRef}>
         <table className={`report-table ${mode}`}>
           <thead>
             <tr>
@@ -191,12 +221,13 @@ export default function GroupReport({
                   {nameOf(id)}
                 </th>
               ))}
+              <th className="report-spacer" aria-hidden="true" />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={5 + people.length} className="empty-row sticky-col second">
+                <td colSpan={6 + people.length} className="empty-row sticky-col second">
                   沒有符合篩選的紀錄。
                 </td>
               </tr>
@@ -247,6 +278,7 @@ export default function GroupReport({
                       </td>
                     )
                   })}
+                  <td className="report-spacer" aria-hidden="true" />
                 </tr>
               )
             })}
@@ -254,12 +286,12 @@ export default function GroupReport({
           <tfoot>
             {mode === 'share' ? (
               <>
-                {footRow('代墊合計（付出去的錢）', totals.paid, false, plain(totals.total))}
-                {footRow('分攤合計（自己該出的錢）', totals.owed, false, plain(totals.total))}
-                {footRow('淨額＝代墊 − 分攤', totals.net, true)}
+                {footRow('代墊合計', totals.paid, false, plain(totals.total))}
+                {footRow('分攤合計', totals.owed, false, plain(totals.total))}
+                {footRow('淨額', totals.net, true)}
               </>
             ) : (
-              footRow('淨額＝每欄加總', totals.net, true, plain(totals.total))
+              footRow('淨額', totals.net, true, plain(totals.total))
             )}
           </tfoot>
         </table>
@@ -300,7 +332,12 @@ export default function GroupReport({
           </span>
         </div>
       )}
-      <p className="hint">點任一列可以打開那筆紀錄編輯。</p>
+      <p className="hint">
+        {mode === 'share'
+          ? '代墊合計是每個人付出去的錢，分攤合計是自己該出的錢，淨額＝代墊 − 分攤。'
+          : '每格是這筆紀錄讓這個人的淨額變多少，每一列加起來是 0，淨額是每一欄的加總。'}
+        點任一列可以打開那筆紀錄編輯。
+      </p>
     </div>
   )
 }

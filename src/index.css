@@ -2242,6 +2242,7 @@ textarea.input {
   overflow: auto;
   max-height: calc(100dvh - 180px);
   overscroll-behavior: contain;
+  scroll-snap-type: x mandatory;
   background: var(--surface);
   border-radius: 14px;
   border: 1px solid #ecebe6;
@@ -2274,6 +2275,20 @@ textarea.input {
   font-size: 0.75rem;
   font-weight: 600;
   color: var(--muted);
+}
+
+/* 表格比框寬時最後面留的空白，寬度由程式設定 */
+.report-table .report-spacer {
+  width: var(--spacer-w, 0px);
+  min-width: var(--spacer-w, 0px);
+  max-width: var(--spacer-w, 0px);
+  padding: 0;
+  cursor: default;
+}
+
+/* 左右捲動時對齊到欄位開頭 */
+.report-table th:not(.sticky-col, .report-spacer) {
+  scroll-snap-align: start;
 }
 
 .report-table th.person {
@@ -2494,13 +2509,8 @@ textarea.input {
   }
 
   .report-table .sticky-col.second {
-    left: 64px;
+    left: var(--date-w, 0px);
     box-shadow: 1px 0 0 #ecebe6;
-  }
-
-  .report-table .desktop-cell.sticky-col {
-    width: 40px;
-    min-width: 40px;
   }
 
   .report-table .title-cell {
