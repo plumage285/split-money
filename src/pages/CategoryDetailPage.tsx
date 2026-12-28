@@ -102,6 +102,39 @@ export default function CategoryDetailPage() {
     </div>
   )
 
+  // 直接切到其他分類；保留模式和排序，不多一筆瀏覽紀錄（SPEC 5.5.4）
+  const switcher = detail.totals.length > 0 && (
+    <nav className="category-switcher" aria-label="切換分類">
+      {detail.totals.map((t) => {
+        const c = categoryOf(t.key)
+        const active = t.key === category
+        return (
+          <button
+            key={t.key}
+            className={`category-chip ${active ? 'active' : ''}`}
+            style={active ? { background: c.color } : undefined}
+            aria-current={active ? 'page' : undefined}
+            onClick={() =>
+              navigate(
+                { pathname: `/groups/${group.id}/categories/${t.key}`, search: params.toString() },
+                { replace: true },
+              )
+            }
+          >
+            <Icon
+              name={c.icon}
+              size={16}
+              stroke={1.8}
+              style={active ? undefined : { color: c.color }}
+            />
+            {c.label}
+            <span className="category-chip-pct">{t.pct}%</span>
+          </button>
+        )
+      })}
+    </nav>
+  )
+
   if (detail.items.length === 0) {
     return (
       <section className="category-page" style={groupStyle(group.color)}>
@@ -109,6 +142,7 @@ export default function CategoryDetailPage() {
           {header}
           {toggle}
         </div>
+        {switcher}
         <div className="card category-empty">
           <p className="empty">
             {mineOnly ? '你在這個分類沒有分攤的帳款。' : '這個分類沒有帳款了。'}
@@ -127,6 +161,7 @@ export default function CategoryDetailPage() {
         {header}
         {toggle}
       </div>
+      {switcher}
 
       <div className="category-layout">
         <div className="category-side">

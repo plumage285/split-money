@@ -2946,6 +2946,50 @@ textarea.input {
   gap: 12px;
 }
 
+/* 切換分類：手機可以左右滑，電腦版放不下就換行 */
+.category-switcher {
+  display: flex;
+  gap: 8px;
+  margin: 0 -20px 16px;
+  padding: 0 20px 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.category-switcher::-webkit-scrollbar {
+  display: none;
+}
+
+.category-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px 0 10px;
+  border: none;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+
+.category-chip.active {
+  color: #fff;
+  font-weight: 600;
+}
+
+.category-chip-pct {
+  font-size: 0.75rem;
+  opacity: 0.6;
+}
+
+.category-chip.active .category-chip-pct {
+  opacity: 0.85;
+}
+
 @media (min-width: 1024px) {
   .category-page {
     max-width: none;
@@ -2974,6 +3018,13 @@ textarea.input {
 
   .category-header h1 {
     font-size: 1.6rem;
+  }
+
+  .category-switcher {
+    flex-wrap: wrap;
+    margin: 0 0 20px;
+    padding: 0;
+    overflow: visible;
   }
 
   .category-layout {
