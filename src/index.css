@@ -871,6 +871,20 @@ textarea.input {
     grid-column: 1 / -1;
   }
 
+  .landing-top .brand {
+    gap: 14px;
+  }
+
+  .landing-top .brand-logo {
+    width: 56px;
+    height: 56px;
+    border-radius: 13px !important;
+  }
+
+  .landing-top .brand-name {
+    font-size: 1.5rem;
+  }
+
   .landing-art {
     align-self: center;
   }
