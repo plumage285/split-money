@@ -1,17 +1,15 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import Avatar from '../components/Avatar'
 import Icon, { GroupPatternMark } from '../components/Icon'
 import SyncBadge from '../components/SyncBadge'
 import type { GroupRow } from '../data/db'
-import { useGroupMemberCounts, useMe, useMyGroupBalances, useMyGroups } from '../data/hooks'
+import { useGroupMemberCounts, useMyGroupBalances, useMyGroups } from '../data/hooks'
 import { formatMoney } from '../lib/format'
 import { groupColor, groupPattern } from '../lib/groupTheme'
 
 /** 群組列表（SPEC 5.2）：每個群組一張群組色的卡片 */
 export default function GroupsPage() {
   const groups = useMyGroups()
-  const me = useMe()
   const [showArchived, setShowArchived] = useState(false)
 
   const active = groups?.filter((g) => !g.archivedAt) ?? []
@@ -20,7 +18,6 @@ export default function GroupsPage() {
   return (
     <section>
       <header className="page-header">
-        {me && <Avatar name={me.displayName} url={me.avatarUrl} size={40} />}
         <h1 className="grow">群組</h1>
         <SyncBadge />
         <Link className="round-button" to="/groups/new" aria-label="建立群組">
