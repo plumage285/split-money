@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CategoryBreakdown, PeopleStatus, TransferCard } from '../components/GroupWidgets'
 import Icon, { GroupPatternMark } from '../components/Icon'
@@ -360,26 +360,110 @@ type RecordItem =
   | { kind: 'repayment'; at: string; created: string; repayment: RepaymentRow }
   | { kind: 'refund'; at: string; created: string; refund: RefundRow; expense: ExpenseView }
 
-/** 「只看與我有關」的開關，依群組記在這台裝置上（SPEC 5.5） */
-function useMineOnly(groupId: string) {
-  const key = `records-mine-only:${groupId}`
-  const [value, setValue] = useState(() => {
+type RecordView = 'all' | 'related' | 'mine'
+
+const RECORD_VIEWS: { key: RecordView; label: string; hint: string }[] = [
+  { key: 'all', label: '全部紀錄', hint: '每筆顯示你借出或欠多少' },
+  { key: 'related', label: '與我有關', hint: '只列出你有付錢、分攤或收付款的紀錄' },
+  { key: 'mine', label: '我的分攤', hint: '只列出你有分攤的帳款，顯示你分攤多少' },
+]
+
+/** 紀錄的顯示方式，依群組記在這台裝置上（SPEC 5.5） */
+function useRecordView(groupId: string) {
+  const key = `records-view:${groupId}`
+  const [value, setValue] = useState<RecordView>(() => {
     try {
-      return localStorage.getItem(key) === '1'
+      const saved = localStorage.getItem(key)
+      if (saved === 'related' || saved === 'mine') return saved
+      // 舊版的「只看與我有關」開關
+      return localStorage.getItem(`records-mine-only:${groupId}`) === '1' ? 'related' : 'all'
     } catch {
-      return false
+      return 'all'
     }
   })
-  const set = (next: boolean) => {
+  const set = (next: RecordView) => {
     setValue(next)
     try {
-      if (next) localStorage.setItem(key, '1')
-      else localStorage.removeItem(key)
+      localStorage.removeItem(`records-mine-only:${groupId}`)
+      if (next === 'all') localStorage.removeItem(key)
+      else localStorage.setItem(key, next)
     } catch {
       // 無痕模式等存不了的情況，只在這次有效
     }
   }
   return [value, set] as const
+}
+
+/** 顯示方式的按鈕：寫目前的方式，點下去展開三個選項 */
+function RecordViewMenu({
+  value,
+  onChange,
+}: {
+  value: RecordView
+  onChange: (v: RecordView) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const close = (e: Event) => {
+      if (
+        e instanceof KeyboardEvent ? e.key === 'Escape' : !ref.current?.contains(e.target as Node)
+      )
+        setOpen(false)
+    }
+    document.addEventListener('pointerdown', close)
+    document.addEventListener('keydown', close)
+    return () => {
+      document.removeEventListener('pointerdown', close)
+      document.removeEventListener('keydown', close)
+    }
+  }, [open])
+  const current = RECORD_VIEWS.find((v) => v.key === value)!
+  return (
+    <div className="view-menu" ref={ref}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`mine-toggle ${value !== 'all' ? 'on' : ''}`}
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="filter" size={16} />
+        {current.label}
+        <Icon name="chevd" size={14} stroke={2} />
+      </button>
+      {open && (
+        <div role="menu" className="view-menu-list">
+          {RECORD_VIEWS.map((v) => (
+            <button
+              key={v.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={v.key === value}
+              className={`view-menu-item ${v.key === value ? 'selected' : ''}`}
+              onClick={() => {
+                onChange(v.key)
+                setOpen(false)
+              }}
+            >
+              <span className="grow">
+                <span className="view-menu-label">{v.label}</span>
+                <span className="hint block">{v.hint}</span>
+              </span>
+              {v.key === value && <Icon name="check" size={18} stroke={2.2} />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** 我在這筆帳款分攤多少（已扣掉退款） */
+function myShare(e: ExpenseView, me: string) {
+  const net = e.refunded > 0 ? netSplits(e.refunded, e.amount, e.splits) : e.splits
+  return net[me] ?? 0
 }
 
 function Records({
@@ -424,7 +508,7 @@ function Records({
     })),
   ].sort((a, b) => b.at.localeCompare(a.at) || b.created.localeCompare(a.created))
 
-  const [mineOnly, setMineOnly] = useMineOnly(groupId)
+  const [view, setView] = useRecordView(groupId)
 
   if (items.length === 0) return <p className="empty">還沒有任何紀錄，按右下角新增第一筆帳款。</p>
 
@@ -433,20 +517,24 @@ function Records({
     (item.kind === 'repayment'
       ? isMyRepayment(item.repayment, me)
       : isMyExpense(item.expense, me, item.kind === 'refund' ? item.refund : undefined))
-  const shown = mineOnly ? items.filter(related) : items
+  // 我的分攤：只列出自己有分攤的帳款，不列還款和退款（SPEC 5.5）
+  const shown =
+    view === 'related'
+      ? items.filter(related)
+      : view === 'mine'
+        ? items.filter(
+            (item) => item.kind === 'expense' && me && (item.expense.splits[me] ?? 0) > 0,
+          )
+        : items
+  const mineTotal =
+    view === 'mine' && me
+      ? shown.reduce(
+          (sum, item) => sum + (item.kind === 'expense' ? myShare(item.expense, me) : 0),
+          0,
+        )
+      : 0
 
-  const toggle = (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={mineOnly}
-      className={`mine-toggle ${mineOnly ? 'on' : ''}`}
-      onClick={() => setMineOnly(!mineOnly)}
-    >
-      <Icon name="filter" size={16} />
-      只看與我有關
-    </button>
-  )
+  const toggle = <RecordViewMenu value={view} onChange={setView} />
 
   if (shown.length === 0) {
     return (
@@ -455,7 +543,9 @@ function Records({
           <span className="grow" />
           {toggle}
         </div>
-        <p className="empty">沒有和你有關的紀錄。</p>
+        <p className="empty">
+          {view === 'mine' ? '你在這個群組沒有分攤的帳款。' : '沒有和你有關的紀錄。'}
+        </p>
       </div>
     )
   }
@@ -483,6 +573,14 @@ function Records({
           ) : (
             <h3 className="record-month-label">{month.label}</h3>
           )}
+          {i === 0 && view === 'mine' && (
+            <p className="mine-summary">
+              <span>你分攤的帳款 {shown.length} 筆</span>
+              <span>
+                合計 <strong>{formatMoney(mineTotal, currency)}</strong>
+              </span>
+            </p>
+          )}
           <ul className="record-list">
             {month.items.map((item) =>
               item.kind === 'expense' ? (
@@ -494,6 +592,7 @@ function Records({
                   me={me}
                   currency={currency}
                   memberCount={memberCount}
+                  showShare={view === 'mine'}
                 />
               ) : item.kind === 'refund' ? (
                 <RefundRecord
@@ -530,6 +629,7 @@ function ExpenseRecord({
   me,
   currency,
   memberCount,
+  showShare = false,
 }: {
   groupId: string
   expense: ExpenseView
@@ -537,6 +637,8 @@ function ExpenseRecord({
   me: string | undefined
   currency: string
   memberCount: number
+  /** 「我的分攤」：右邊寫我分攤多少，不寫借貸 */
+  showShare?: boolean
 }) {
   const paid = paidBy(e)
   const involved = me !== undefined && (paid[me] !== undefined || e.splits[me] !== undefined)
@@ -603,7 +705,12 @@ function ExpenseRecord({
         </span>
         <span className="record-side">
           <span className="record-date">{formatDate(e.occurredAt)}</span>
-          {mine > 0 ? (
+          {showShare && me ? (
+            <>
+              <span className="record-side-label muted">你分攤</span>
+              <span className="record-side-amount">{formatMoney(net[me] ?? 0, currency)}</span>
+            </>
+          ) : mine > 0 ? (
             <>
               <span className="record-side-label lent">你借出</span>
               <span className="record-side-amount lent">{formatMoney(mine, currency)}</span>
