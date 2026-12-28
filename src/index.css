@@ -1265,6 +1265,38 @@ textarea.input {
   margin: 4px 0 10px;
 }
 
+.record-month-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.record-month-head .record-month-label {
+  margin: 0;
+}
+
+.mine-toggle {
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgb(35 48 58 / 25%);
+  border-radius: 17px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.mine-toggle.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: #fff;
+}
+
 .record-month + .record-month {
   margin-top: 16px;
 }

@@ -27,6 +27,7 @@ import { describeError } from '../lib/errors'
 import { formatDateTime, formatMoney, formatSigned, formatWithCode } from '../lib/format'
 import { netSplits } from '../domain/refunds'
 import { buildReport } from '../domain/report'
+import { isMyExpense, isMyRepayment } from '../domain/related'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 
 type Tab = 'records' | 'activities' | 'stats' | 'report'
@@ -341,6 +342,28 @@ type RecordItem =
   | { kind: 'repayment'; at: string; created: string; repayment: RepaymentRow }
   | { kind: 'refund'; at: string; created: string; refund: RefundRow; expense: ExpenseView }
 
+/** 「只看與我有關」的開關，依群組記在這台裝置上（SPEC 5.5） */
+function useMineOnly(groupId: string) {
+  const key = `records-mine-only:${groupId}`
+  const [value, setValue] = useState(() => {
+    try {
+      return localStorage.getItem(key) === '1'
+    } catch {
+      return false
+    }
+  })
+  const set = (next: boolean) => {
+    setValue(next)
+    try {
+      if (next) localStorage.setItem(key, '1')
+      else localStorage.removeItem(key)
+    } catch {
+      // 無痕模式等存不了的情況，只在這次有效
+    }
+  }
+  return [value, set] as const
+}
+
 function Records({
   groupId,
   expenses,
@@ -383,11 +406,45 @@ function Records({
     })),
   ].sort((a, b) => b.at.localeCompare(a.at) || b.created.localeCompare(a.created))
 
+  const [mineOnly, setMineOnly] = useMineOnly(groupId)
+
   if (items.length === 0) return <p className="empty">還沒有任何紀錄，按右下角新增第一筆帳款。</p>
+
+  const related = (item: RecordItem) =>
+    !me ||
+    (item.kind === 'repayment'
+      ? isMyRepayment(item.repayment, me)
+      : isMyExpense(item.expense, me, item.kind === 'refund' ? item.refund : undefined))
+  const shown = mineOnly ? items.filter(related) : items
+
+  const toggle = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={mineOnly}
+      className={`mine-toggle ${mineOnly ? 'on' : ''}`}
+      onClick={() => setMineOnly(!mineOnly)}
+    >
+      <Icon name="filter" size={16} />
+      只看與我有關
+    </button>
+  )
+
+  if (shown.length === 0) {
+    return (
+      <div className="records">
+        <div className="record-month-head">
+          <span className="grow" />
+          {toggle}
+        </div>
+        <p className="empty">沒有和你有關的紀錄。</p>
+      </div>
+    )
+  }
 
   // 依月份分組，每組上方顯示「2026年12月」
   const months: { key: string; label: string; items: RecordItem[] }[] = []
-  for (const item of items) {
+  for (const item of shown) {
     const d = new Date(item.at)
     const key = `${d.getFullYear()}-${d.getMonth()}`
     if (months.at(-1)?.key !== key) {
@@ -398,9 +455,16 @@ function Records({
 
   return (
     <div className="records">
-      {months.map((month) => (
+      {months.map((month, i) => (
         <div key={month.key} className="record-month">
-          <h3 className="record-month-label">{month.label}</h3>
+          {i === 0 ? (
+            <div className="record-month-head">
+              <h3 className="record-month-label grow">{month.label}</h3>
+              {toggle}
+            </div>
+          ) : (
+            <h3 className="record-month-label">{month.label}</h3>
+          )}
           <ul className="record-list">
             {month.items.map((item) =>
               item.kind === 'expense' ? (
