@@ -172,6 +172,15 @@ async function activeMemberIds(groupId: string) {
     .map((r) => r.personId)
 }
 
+/** 報表的每人欄位順序（SPEC 5.5.2）：依加入群組的順序，已退出或被移除的人也列出來 */
+export function useGroupMemberOrder(groupId: string | undefined): string[] | undefined {
+  return useLiveQuery(async () => {
+    if (!groupId) return []
+    const rows = await db.groupMembers.where('groupId').equals(groupId).toArray()
+    return rows.sort((a, b) => a.joinedAt.localeCompare(b.joinedAt)).map((r) => r.personId)
+  }, [groupId])
+}
+
 /** 群組的帳款、還款與結算（SPEC 5.5） */
 export function useGroupLedger(groupId: string | undefined) {
   return useLiveQuery(async () => {

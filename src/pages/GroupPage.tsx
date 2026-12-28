@@ -4,6 +4,7 @@ import { CategoryBreakdown, PeopleStatus, TransferCard } from '../components/Gro
 import Icon, { GroupPatternMark } from '../components/Icon'
 import Avatar from '../components/Avatar'
 import OfflineHint from '../components/OfflineHint'
+import GroupReport from '../components/GroupReport'
 import SyncBadge from '../components/SyncBadge'
 import type { RefundRow, RepaymentRow } from '../data/db'
 import {
@@ -12,6 +13,7 @@ import {
   useGroupLedger,
   useSyncStatus,
   useGroupMemberCounts,
+  useGroupMemberOrder,
   useGroupOutbox,
   useMyPersonId,
   useOnline,
@@ -24,9 +26,10 @@ import { categoryOf } from '../lib/categories'
 import { describeError } from '../lib/errors'
 import { formatDateTime, formatMoney, formatSigned, formatWithCode } from '../lib/format'
 import { netSplits } from '../domain/refunds'
+import { buildReport } from '../domain/report'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 
-type Tab = 'records' | 'activities' | 'stats'
+type Tab = 'records' | 'activities' | 'stats' | 'report'
 
 /** 群組頁（SPEC 5.5）：摘要、結算建議、紀錄與動態 */
 export default function GroupPage() {
@@ -40,9 +43,11 @@ export default function GroupPage() {
   const online = useOnline()
   const syncStatus = useSyncStatus()
   const memberCount = useGroupMemberCounts()?.get(groupId ?? '') ?? 0
+  const memberOrder = useGroupMemberOrder(groupId)
   const [tab, setTab] = useState<Tab>('records')
+  const [exporting, setExporting] = useState(false)
 
-  if (group === undefined || !data || !persons) return null
+  if (group === undefined || !data || !persons || !memberOrder) return null
   if (!group) {
     if (syncStatus.syncing) return <p className="empty">讀取群組中…</p>
     return (
@@ -66,6 +71,29 @@ export default function GroupPage() {
 
   // 每個結算單位都是 0 就算結清（SPEC 6.8），家庭內部沒有記錄還款也算
   const settled = ledger.settlement.external.length === 0
+
+  // 報表和匯出（SPEC 5.5.2、5.5.3）；畫面上自己顯示「你」，Excel 裡用真正的名字
+  const report = buildReport(memberOrder, expenses, repayments, currency)
+  const shortName = (id: string) => (id === me ? '你' : nameOf(id))
+  const exportExcel = async () => {
+    setExporting(true)
+    try {
+      const { downloadWorkbook } = await import('../lib/exportExcel')
+      await downloadWorkbook({
+        groupName: group.name,
+        currency,
+        report,
+        settlement: ledger.settlement,
+        balances: ledger.balances,
+        nameOf,
+        exportedBy: me ? nameOf(me) : '',
+      })
+    } catch (e) {
+      alert(`匯出失敗：${(e as Error).message}`)
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const runOnline = async (action: () => Promise<void>) => {
     try {
@@ -152,6 +180,16 @@ export default function GroupPage() {
         >
           <Icon name="more" />
         </Link>
+        {hasRecords && (
+          <button
+            className="button small outline desktop-only"
+            disabled={exporting}
+            onClick={exportExcel}
+          >
+            <Icon name="download" size={18} stroke={1.8} />
+            {exporting ? '匯出中…' : '匯出 Excel'}
+          </button>
+        )}
         <Link className="button small outline desktop-only" to={`/groups/${group.id}/settings`}>
           <Icon name="users" size={18} stroke={1.8} />
           成員與設定
@@ -186,7 +224,7 @@ export default function GroupPage() {
         </div>
       ))}
 
-      <div className="group-layout">
+      <div className={`group-layout ${tab === 'report' ? 'report-mode' : ''}`}>
         <div className="group-main">
           <div className="group-top">
             <div className="group-block">
@@ -227,10 +265,22 @@ export default function GroupPage() {
             >
               統計
             </button>
+            <button className={tab === 'report' ? 'active' : ''} onClick={() => setTab('report')}>
+              報表
+            </button>
           </div>
 
           {tab === 'activities' ? (
             <Activities groupId={group.id} nameOf={nameOf} currency={currency} />
+          ) : tab === 'report' ? (
+            <GroupReport
+              groupId={group.id}
+              report={report}
+              currency={currency}
+              nameOf={shortName}
+              onExport={exportExcel}
+              exporting={exporting}
+            />
           ) : (
             <>
               {tab === 'stats' && (
