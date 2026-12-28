@@ -65,13 +65,15 @@ export interface ReportRow {
 }
 
 export interface ReportTotals {
-  /** 代墊合計（付出去的錢，含還款） */
+  /** 代墊合計：帳款和退款付出去的錢，不含還款 */
   paid: Record<string, number>
-  /** 分攤合計 */
+  /** 分攤合計：不含還款 */
   owed: Record<string, number>
-  /** 淨額＝代墊 − 分攤 */
+  /** 還款：付出去的是 +，收到的是 − */
+  repaid: Record<string, number>
+  /** 淨額＝代墊 − 分攤 ＋ 還款 */
   net: Record<string, number>
-  /** 所有列金額的加總 */
+  /** 帳款和退款金額的加總（不含還款） */
   total: number
 }
 
@@ -94,19 +96,27 @@ export function rowNets(row: ReportRow, personIds: string[]): Record<string, num
 export function reportTotals(rows: ReportRow[], personIds: string[]): ReportTotals {
   const paid: Record<string, number> = {}
   const owed: Record<string, number> = {}
+  const repaid: Record<string, number> = {}
   const net: Record<string, number> = {}
   for (const id of personIds) {
     paid[id] = 0
     owed[id] = 0
+    repaid[id] = 0
   }
   let total = 0
   for (const row of rows) {
+    if (row.kind === 'repayment') {
+      // 還款不是花費，另外記：付款人 +，收款人 −
+      repaid[row.payerId] = (repaid[row.payerId] ?? 0) + row.amount
+      for (const [id, v] of Object.entries(row.shares)) repaid[id] = (repaid[id] ?? 0) - v
+      continue
+    }
     total += row.amount
     paid[row.payerId] = (paid[row.payerId] ?? 0) + row.amount
     for (const [id, share] of Object.entries(row.shares)) owed[id] = (owed[id] ?? 0) + share
   }
-  for (const id of personIds) net[id] = paid[id] - owed[id]
-  return { paid, owed, net, total }
+  for (const id of personIds) net[id] = paid[id] - owed[id] + repaid[id]
+  return { paid, owed, repaid, net, total }
 }
 
 /** 檢核：代墊合計等於分攤合計，所有人淨額加起來是 0；回傳差額，0 代表對得起來 */

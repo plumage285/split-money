@@ -46,7 +46,6 @@ export default function GroupReport({
   const navigate = useNavigate()
   const [mode, setMode] = useState<Mode>('share')
   const [kind, setKind] = useState<KindFilter>('all')
-  const [person, setPerson] = useState('')
   const [query, setQuery] = useState('')
   const [filtersOpen, setFiltersOpen] = useState(false)
   const wrapRef = useRef<HTMLDivElement>(null)
@@ -120,10 +119,7 @@ export default function GroupReport({
 
   const q = query.trim().toLowerCase()
   const rows = report.rows.filter(
-    (r) =>
-      (kind === 'all' || r.kind === kind) &&
-      (!person || r.payerId === person || person in r.shares) &&
-      (!q || title(r).toLowerCase().includes(q)),
+    (r) => (kind === 'all' || r.kind === kind) && (!q || title(r).toLowerCase().includes(q)),
   )
   const filtered = rows.length !== report.rows.length
   const totals = filtered ? reportTotals(rows, people) : report.totals
@@ -150,7 +146,7 @@ export default function GroupReport({
     { key: 'refund', label: `退款 ${count('refund')}` },
     { key: 'repayment', label: `還款 ${count('repayment')}` },
   ]
-  const activeFilters = (kind !== 'all' ? 1 : 0) + (person ? 1 : 0) + (q ? 1 : 0)
+  const activeFilters = (kind !== 'all' ? 1 : 0) + (q ? 1 : 0)
 
   const footRow = (label: string, values: Record<string, number>, colored: boolean, total = '') => (
     <tr>
@@ -239,19 +235,6 @@ export default function GroupReport({
             {k.label}
           </button>
         ))}
-        <select
-          className="report-chip select"
-          value={person}
-          onChange={(e) => setPerson(e.target.value)}
-          aria-label="只看"
-        >
-          <option value="">只看：所有人</option>
-          {people.map((id) => (
-            <option key={id} value={id}>
-              只看：{nameOf(id)}
-            </option>
-          ))}
-        </select>
         <label className="report-chip search">
           <Icon name="search" size={16} stroke={2} />
           <input placeholder="搜尋項目" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -324,7 +307,8 @@ export default function GroupReport({
                           </td>
                         )
                       }
-                      const share = row.shares[id]
+                      // 還款不是花費，每人分攤裡不列數字，另外加在合計的「還款」列
+                      const share = row.kind === 'repayment' ? undefined : row.shares[id]
                       const payer = id === row.payerId && row.kind === 'expense'
                       return (
                         <td key={id} className={`num ${payer ? 'strong' : ''}`}>
@@ -342,6 +326,7 @@ export default function GroupReport({
                 <>
                   {footRow('代墊合計', totals.paid, false, plain(totals.total))}
                   {footRow('分攤合計', totals.owed, false, plain(totals.total))}
+                  {footRow('還款', totals.repaid, true)}
                   {footRow('淨額', totals.net, true)}
                 </>
               ) : (
@@ -357,6 +342,7 @@ export default function GroupReport({
           <span>每人合計{filtered && '（篩選中）'}</span>
           <span>代墊</span>
           <span>分攤</span>
+          <span>還款</span>
           <span>淨額</span>
         </div>
         {people.map((id) => (
@@ -364,6 +350,9 @@ export default function GroupReport({
             <span>{nameOf(id)}</span>
             <span>{plain(totals.paid[id])}</span>
             <span>{plain(totals.owed[id])}</span>
+            <span className={totals.repaid[id] === 0 ? 'muted' : ''}>
+              {totals.repaid[id] === 0 ? '0' : signed(totals.repaid[id])}
+            </span>
             <span className={tone(totals.net[id])}>{signed(totals.net[id])}</span>
           </div>
         ))}
@@ -389,7 +378,7 @@ export default function GroupReport({
       )}
       <p className="hint">
         {mode === 'share'
-          ? '代墊合計是每個人付出去的錢，分攤合計是自己該出的錢，淨額＝代墊 − 分攤。'
+          ? '代墊合計是每個人幫大家付的錢，分攤合計是自己該出的錢，兩個都不含還款；還款列是付出去的減掉收到的。淨額＝代墊 − 分攤 ＋ 還款。'
           : '每格是這筆紀錄讓這個人的淨額變多少，每一列加起來是 0，淨額是每一欄的加總。'}
         點任一列可以打開那筆紀錄編輯。
       </p>

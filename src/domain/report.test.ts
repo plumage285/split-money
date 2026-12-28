@@ -105,7 +105,7 @@ describe('buildReport', () => {
     expect(Object.values(r2.shares).reduce((a, b) => a + b, 0)).toBe(-999)
   })
 
-  it('還款寫成付款人代墊、收款人分攤', () => {
+  it('還款列記下付款人和收款人', () => {
     const p1 = report.rows.find((r) => r.id === 'p1')!
     expect(p1.payerId).toBe('b')
     expect(p1.shares).toEqual({ a: 5000 })
@@ -125,9 +125,21 @@ describe('buildReport', () => {
   it('篩選後的合計只算看得到的列', () => {
     const only = report.rows.filter((r) => r.kind === 'repayment')
     const totals = reportTotals(only, report.personIds)
-    expect(totals.total).toBe(5000)
-    expect(totals.paid.b).toBe(5000)
-    expect(totals.owed.a).toBe(5000)
+    expect(totals.total).toBe(0)
+    expect(totals.paid.b).toBe(0)
+    expect(totals.owed.a).toBe(0)
+    expect(totals.repaid).toEqual({ a: -5000, b: 5000, c: 0, d: 0 })
+    expect(totals.net).toEqual({ a: -5000, b: 5000, c: 0, d: 0 })
+  })
+
+  it('代墊合計和分攤合計不含還款', () => {
+    const noRepay = reportTotals(
+      report.rows.filter((r) => r.kind !== 'repayment'),
+      report.personIds,
+    )
+    expect(report.totals.paid).toEqual(noRepay.paid)
+    expect(report.totals.owed).toEqual(noRepay.owed)
+    expect(report.totals.total).toBe(noRepay.total)
   })
 
   it('紀錄裡出現、但不在成員名單的人接在後面', () => {
