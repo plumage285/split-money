@@ -5,6 +5,7 @@ import Avatar from '../components/Avatar'
 import MemberPicker from '../components/MemberPicker'
 import OfflineHint from '../components/OfflineHint'
 import SyncBadge from '../components/SyncBadge'
+import { useIsAdmin } from '../data/admin'
 import { setGroupFamily } from '../data/familyMutations'
 import {
   useGroup,
@@ -335,7 +336,7 @@ function GroupSettings({
   )
 }
 
-/** 群組內的家庭模式（SPEC 5.9、6.4）：只有該家庭的成員可以修改 */
+/** 群組內的家庭模式（SPEC 5.9、6.4）：該家庭的成員和系統管理員可以修改 */
 function FamilyModes({
   groupId,
   me,
@@ -347,6 +348,7 @@ function FamilyModes({
 }) {
   const families = useGroupFamilies(groupId)
   const online = useOnline()
+  const isAdmin = useIsAdmin(online)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -379,7 +381,7 @@ function FamilyModes({
       <ul className="family-mode-list">
         {families.map((f) => {
           const mine = f.family.members.some((m) => m.id === me)
-          const editable = mine && !archived && !busy && online
+          const editable = (mine || isAdmin) && !archived && !busy && online
           const headName = f.inGroup.find((m) => m.id === f.effectiveHeadId)?.displayName
           const globalHead = f.family.members.find((m) => m.id === f.family.headPersonId)
           const globalHeadInGroup = f.inGroup.some((m) => m.id === f.family.headPersonId)
@@ -424,7 +426,7 @@ function FamilyModes({
                 ) : (
                   <p className="hint">戶長：{headName}</p>
                 ))}
-              {!mine && <p className="hint">只有這個家庭的成員可以修改。</p>}
+              {!mine && !isAdmin && <p className="hint">只有這個家庭的成員可以修改。</p>}
               <OfflineHint show={mine && !archived && !online} />
             </li>
           )

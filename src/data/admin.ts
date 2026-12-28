@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { sync } from './sync'
 
@@ -75,6 +76,22 @@ export async function checkIsAdmin(): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+/** 目前登入的人是不是管理員；離線時一律當作不是（後台和越權操作都要連網） */
+export function useIsAdmin(online: boolean) {
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => {
+    if (!online) return
+    let cancelled = false
+    checkIsAdmin().then((v) => {
+      if (!cancelled) setIsAdmin(v)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [online])
+  return online && isAdmin
 }
 
 export function fetchAdminOverview() {
