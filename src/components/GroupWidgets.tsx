@@ -21,6 +21,7 @@ export function TransferCard({
   currency,
   readOnly,
   plain,
+  alwaysPay,
 }: {
   groupId: string
   transfer: Transfer
@@ -30,12 +31,14 @@ export function TransferCard({
   readOnly?: boolean
   /** 白底（家庭內部用） */
   plain?: boolean
+  /** 每一筆都顯示「去付款」（所有人的結算頁） */
+  alwaysPay?: boolean
 }) {
   const from = persons.get(t.fromId)
   const to = persons.get(t.toId)
   const fromName = t.fromId === me ? '你' : (from?.displayName ?? '?')
   const toName = t.toId === me ? '你' : (to?.displayName ?? '?')
-  const iPay = t.fromId === me
+  const iPay = alwaysPay || t.fromId === me
 
   const markPaid = async () => {
     if (!confirm(`確認 ${fromName} 已經付給 ${toName} ${formatMoney(t.amount, currency)}？`)) return

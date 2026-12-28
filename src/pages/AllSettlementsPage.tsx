@@ -49,6 +49,7 @@ export default function AllSettlementsPage() {
                 me={me}
                 currency={group.currency}
                 readOnly={archived}
+                alwaysPay
               />
             ))}
           </ul>
@@ -75,6 +76,7 @@ export default function AllSettlementsPage() {
                 me={me}
                 currency={group.currency}
                 readOnly={archived}
+                alwaysPay
                 plain
               />
             ))}
