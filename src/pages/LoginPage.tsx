@@ -58,8 +58,9 @@ const SKIP_INSTALL_KEY = 'skip-install-guide'
 const POLL_INTERVAL_MS = 2000
 
 export default function LoginPage() {
+  // 只在這次瀏覽略過，下次打開仍會提醒
   const [skipInstall, setSkipInstall] = useState(
-    () => localStorage.getItem(SKIP_INSTALL_KEY) === '1',
+    () => sessionStorage.getItem(SKIP_INSTALL_KEY) === '1',
   )
 
   useEffect(() => {
@@ -105,7 +106,7 @@ export default function LoginPage() {
         <button
           className="link-button"
           onClick={() => {
-            localStorage.setItem(SKIP_INSTALL_KEY, '1')
+            sessionStorage.setItem(SKIP_INSTALL_KEY, '1')
             setSkipInstall(true)
           }}
         >
@@ -198,6 +199,13 @@ export function LineLogin() {
         </Feature>
       </ul>
       <div className="landing-actions">
+        {isMobile && !isStandalone() && (
+          <p className="notice">
+            {isIOS
+              ? '建議先用 Safari「分享」→「加入主畫面」，再從主畫面打開登入。'
+              : '建議先在 Chrome 選單選「加到主畫面」，再從主畫面打開登入。'}
+          </p>
+        )}
         {expiredNotice && <p className="notice">登入逾時了，請再按一次登入。</p>}
         <button className="button line" onClick={onLogin} disabled={!prepared}>
           <LineMark />

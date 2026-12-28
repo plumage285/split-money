@@ -84,6 +84,8 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/groups/:groupId/repayments/new" element={<RepaymentFormPage />} />
           <Route path="/groups/:groupId/repayments/:repaymentId" element={<RepaymentFormPage />} />
           <Route path="/join/:token" element={<JoinPage />} />
+          {/* 這個瀏覽器已經登入，但登入是從主畫面 app 發起的：仍要把登入轉交回 app */}
+          <Route path="/auth/callback" element={<AuthCallbackPage />} />
           <Route path="/friends" element={<FriendsPage />} />
           <Route path="/friends/:personId" element={<FriendDetailPage />} />
           <Route path="/settings" element={<SettingsPage />} />
