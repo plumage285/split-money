@@ -1,4 +1,4 @@
-/** 常用幣別（SPEC 7）；之後階段 5 會加上匯率 */
+/** 新增帳款可以選的幣別（SPEC 7）；匯率每天從 exchange_rates 更新 */
 export const CURRENCIES = [
   { code: 'TWD', name: '新台幣' },
   { code: 'JPY', name: '日圓' },
@@ -14,5 +14,10 @@ export const CURRENCIES = [
   { code: 'PHP', name: '菲律賓披索' },
   { code: 'GBP', name: '英鎊' },
   { code: 'AUD', name: '澳幣' },
+  { code: 'NZD', name: '紐西蘭幣' },
   { code: 'CAD', name: '加幣' },
+  { code: 'CHF', name: '瑞士法郎' },
+  { code: 'IDR', name: '印尼盾' },
+  { code: 'INR', name: '印度盧比' },
+  { code: 'MOP', name: '澳門幣' },
 ] as const
