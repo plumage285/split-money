@@ -190,11 +190,12 @@ export function useGroupLedger(groupId: string | undefined) {
 }
 
 /** 每個群組中我的淨額，給群組列表用（SPEC 5.2） */
+/** 群組列表每張卡片的數字：我的淨額，和我的花費（分攤合計，已扣退款） */
 export function useMyGroupBalances():
-  Map<string, { net: number; hasRecords: boolean }> | undefined {
+  Map<string, { net: number; spent: number; hasRecords: boolean }> | undefined {
   return useLiveQuery(async () => {
     const me = await getMeta<string>('me')
-    const result = new Map<string, { net: number; hasRecords: boolean }>()
+    const result = new Map<string, { net: number; spent: number; hasRecords: boolean }>()
     if (!me) return result
     for (const g of await db.groups.toArray()) {
       const { expenses, repayments, ledger } = await loadGroupLedger(
@@ -203,6 +204,7 @@ export function useMyGroupBalances():
       )
       result.set(g.id, {
         net: ledger.balances[me] ?? 0,
+        spent: ledger.share[me] ?? 0,
         hasRecords: expenses.length + repayments.length > 0,
       })
     }

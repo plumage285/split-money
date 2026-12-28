@@ -20,7 +20,7 @@ export default function GroupsPage() {
       <header className="page-header">
         <h1 className="grow">群組</h1>
         <SyncBadge />
-        <Link className="round-button" to="/groups/new" aria-label="建立群組">
+        <Link className="round-button desktop-only" to="/groups/new" aria-label="建立群組">
           <Icon name="plus" stroke={2} />
         </Link>
       </header>
@@ -40,6 +40,11 @@ export default function GroupsPage() {
           {showArchived && <GroupCards groups={archived} />}
         </>
       )}
+
+      {/* 手機上跟群組頁的新增帳款一樣放在右下角 */}
+      <Link className="fab mobile-only" to="/groups/new" aria-label="建立群組">
+        <Icon name="plus" size={26} stroke={2.2} />
+      </Link>
     </section>
   )
 }
@@ -74,9 +79,17 @@ function GroupCards({ groups }: { groups: GroupRow[] }) {
                   <span className="group-card-label">{label}</span>
                   <span className="group-card-value">{value}</span>
                 </span>
-                <span className="group-card-meta">
-                  {counts?.get(g.id) ?? 0} 人・{g.currency}
-                  {g.pending && '・待同步'}
+                <span className="group-card-side">
+                  {b?.hasRecords && (
+                    <>
+                      <span className="group-card-label">你的花費</span>
+                      <span className="group-card-spent">{formatMoney(b.spent, g.currency)}</span>
+                    </>
+                  )}
+                  <span className="group-card-meta">
+                    {counts?.get(g.id) ?? 0} 人・{g.currency}
+                    {g.pending && '・待同步'}
+                  </span>
                 </span>
               </span>
             </Link>
