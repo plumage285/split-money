@@ -55,7 +55,10 @@ begin
   -- 幫乙建立家庭，乙是戶長
   perform public.admin_create_family('00000000-0000-4000-8000-0000000000f2', '乙家', '00000000-0000-4000-8000-0000000000b2');
   perform public.admin_create_family('00000000-0000-4000-8000-0000000000f2', '乙家', '00000000-0000-4000-8000-0000000000b2'); -- 重送
-  assert (select head_person_id from public.families where id = '00000000-0000-4000-8000-0000000000f2')
+  -- 管理員不是這個家庭的成員，資料表的 RLS 看不到，所以用後台總覽檢查
+  o := public.admin_overview();
+  assert (select f->>'head_person_id' from jsonb_array_elements(o->'families') f
+    where f->>'id' = '00000000-0000-4000-8000-0000000000f2')
     = '00000000-0000-4000-8000-0000000000b2', '戶長應是乙';
 
   -- 已經在家庭的人不能再當新家庭的戶長
@@ -77,11 +80,15 @@ begin
 
   perform public.admin_delete_family('00000000-0000-4000-8000-0000000000f2');
   perform public.admin_delete_family('00000000-0000-4000-8000-0000000000f2'); -- 重送
+end $$;
+
+reset role;
+do $$
+begin
   assert not exists (select 1 from public.families where id = '00000000-0000-4000-8000-0000000000f2'), '家庭應已刪除';
   assert not exists (select 1 from public.family_members where family_id = '00000000-0000-4000-8000-0000000000f2'),
     '成員應一起刪除';
 end $$;
 
-reset role;
 select 'all_tests_passed' as result;
 rollback;
