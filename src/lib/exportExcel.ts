@@ -41,7 +41,7 @@ export function exportFileName(groupName: string, now = new Date()) {
 const KIND_LABEL = { expense: '帳款', refund: '退款', repayment: '還款' } as const
 
 function rowTitle(row: ReportRow, nameOf: (id: string) => string) {
-  if (row.kind === 'repayment') return `${nameOf(row.payerId)} 還給 ${nameOf(row.toId!)}`
+  if (row.kind === 'repayment') return `${nameOf(row.payerId)} 給 ${nameOf(row.toId!)}`
   if (row.kind === 'refund') return `${row.title}・退款`
   return row.title ?? ''
 }

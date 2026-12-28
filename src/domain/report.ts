@@ -49,7 +49,7 @@ export interface ReportRow {
   expenseId: string | null
   occurredAt: string
   createdAt: string
-  /** 帳款和退款的名稱；還款是 null，畫面自己組「小明 還給 你」 */
+  /** 帳款和退款的名稱；還款是 null，畫面自己組「小明 給 你」 */
   title: string | null
   category: string | null
   payerId: string

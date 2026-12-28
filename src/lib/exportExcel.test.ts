@@ -151,7 +151,7 @@ describe('exportExcel', () => {
       false,
     ])
     expect(row(6)).toEqual([
-      '小明 還給 小安',
+      '小明 給 小安',
       '還款',
       '',
       undefined,
