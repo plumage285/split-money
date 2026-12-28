@@ -2326,6 +2326,12 @@ textarea.input {
   color: var(--muted);
 }
 
+/* 最後一個人的欄位右邊多留一點，不會被直的捲軸蓋到（最後一欄是空白欄） */
+.report-table th:nth-last-child(2),
+.report-table td:nth-last-child(2) {
+  padding-right: 20px;
+}
+
 /* 表格比框寬時最後面留的空白，寬度由程式設定 */
 .report-table .report-spacer {
   width: var(--spacer-w, 0px);
