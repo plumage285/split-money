@@ -873,9 +873,6 @@ textarea.input {
 
   .landing-art {
     align-self: center;
-    padding: 48px;
-    border-radius: 32px;
-    background: var(--surface);
   }
 
   .landing-body {
