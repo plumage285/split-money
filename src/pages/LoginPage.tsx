@@ -181,42 +181,46 @@ export function LineLogin() {
       <header className="landing-top">
         <Brand />
       </header>
-      <img className="landing-hero" src="/hero.svg" alt="一個人開心地拿著帳單和錢包" />
-      <h1 className="landing-title">
-        出去玩的帳，
-        <br />
-        交給我們算清楚
-      </h1>
-      <ul className="landing-features">
-        <Feature icon="family" tone="green" title="家人一起算">
-          同一家人合併結算，對外只要一個人付款或收款。
-        </Feature>
-        <Feature icon="plane" tone="blue" title="外幣也能記">
-          日圓、美金都可以，自動帶入當天匯率換算成台幣。
-        </Feature>
-        <Feature icon="check" tone="yellow" title="分帳很簡單">
-          記下誰付了錢，誰該給誰多少馬上算好。
-        </Feature>
-      </ul>
-      <div className="landing-actions">
-        {isMobile && !isStandalone() && (
-          <p className="notice">
-            {isIOS
-              ? '建議先用 Safari「分享」→「加入主畫面」，再從主畫面打開登入。'
-              : '建議先在 Chrome 選單選「加到主畫面」，再從主畫面打開登入。'}
-          </p>
-        )}
-        {expiredNotice && <p className="notice">登入逾時了，請再按一次登入。</p>}
-        <button className="button line" onClick={onLogin} disabled={!prepared}>
-          <LineMark />
-          {prepared ? '用 LINE 登入' : '準備中…'}
-        </button>
-        {prepareFailed && (
-          <button className="link-button" onClick={prepare}>
-            無法連線，點這裡重試
+      <div className="landing-art">
+        <img className="landing-hero" src="/hero.svg" alt="一個人開心地拿著帳單和錢包" />
+      </div>
+      <div className="landing-body">
+        <h1 className="landing-title">
+          出去玩的帳，
+          <br />
+          交給我們算清楚
+        </h1>
+        <ul className="landing-features">
+          <Feature icon="family" tone="green" title="家人一起算">
+            同一家人合併結算，對外只要一個人付款或收款。
+          </Feature>
+          <Feature icon="plane" tone="blue" title="外幣也能記">
+            日圓、美金都可以，自動帶入當天匯率換算成台幣。
+          </Feature>
+          <Feature icon="check" tone="yellow" title="分帳很簡單">
+            記下誰付了錢，誰該給誰多少馬上算好。
+          </Feature>
+        </ul>
+        <div className="landing-actions">
+          {isMobile && !isStandalone() && (
+            <p className="notice">
+              {isIOS
+                ? '建議先用 Safari「分享」→「加入主畫面」，再從主畫面打開登入。'
+                : '建議先在 Chrome 選單選「加到主畫面」，再從主畫面打開登入。'}
+            </p>
+          )}
+          {expiredNotice && <p className="notice">登入逾時了，請再按一次登入。</p>}
+          <button className="button line" onClick={onLogin} disabled={!prepared}>
+            <LineMark />
+            {prepared ? '用 LINE 登入' : '準備中…'}
           </button>
-        )}
-        <p className="hint center">登入後名稱和大頭貼會先帶入 LINE 的設定，之後可以修改</p>
+          {prepareFailed && (
+            <button className="link-button" onClick={prepare}>
+              無法連線，點這裡重試
+            </button>
+          )}
+          <p className="hint center">登入後名稱和大頭貼會先帶入 LINE 的設定，之後可以修改</p>
+        </div>
       </div>
     </div>
   )
