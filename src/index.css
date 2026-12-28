@@ -2194,8 +2194,11 @@ textarea.input {
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--ink);
-    color: #fff;
+    color: var(--ink);
+  }
+
+  .side-add:hover {
+    background: var(--surface);
   }
 
   .side-group {
