@@ -143,6 +143,23 @@ export default function SettingsPage() {
         </li>
       </ul>
 
+      {/* 圖示授權標註（SPEC 5.14） */}
+      <p className="hint credits">
+        部分圖示來自{' '}
+        <a href="https://phosphoricons.com" target="_blank" rel="noreferrer">
+          Phosphor Icons
+        </a>
+        （MIT）和{' '}
+        <a href="https://github.com/CyCraft/pepicons" target="_blank" rel="noreferrer">
+          Pepicons
+        </a>
+        ，作者 CyCraft（
+        <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+          CC BY 4.0
+        </a>
+        ）
+      </p>
+
       {image && me && (
         <AvatarCropper
           image={image}

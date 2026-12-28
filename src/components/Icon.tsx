@@ -1,3 +1,5 @@
+import { ART_ICONS } from './artIcons'
+
 /** 線條圖示（取代 emoji，跟設計稿一致） */
 const PATHS = {
   back: 'M15 5l-7 7 7 7',
@@ -57,6 +59,9 @@ export default function Icon({
   className?: string
   style?: React.CSSProperties
 }) {
+  if (name in ART_ICONS) {
+    return <ArtSvg name={name as ArtName} size={size} className={className} style={style} />
+  }
   return (
     <svg
       className={className}
@@ -79,6 +84,8 @@ export default function Icon({
 /** 色塊右上角淡淡的群組圖案 */
 export function GroupPatternMark({ icon, size = 110 }: { icon: IconName | null; size?: number }) {
   if (!icon) return null
+  if (icon in ART_ICONS)
+    return <ArtSvg name={icon as ArtName} size={size} className="pattern-mark" />
   return (
     <svg
       className="pattern-mark"
@@ -93,6 +100,38 @@ export function GroupPatternMark({ icon, size = 110 }: { icon: IconName | null; 
       aria-hidden="true"
     >
       <path d={PATHS[icon]} />
+    </svg>
+  )
+}
+
+type ArtName = keyof typeof ART_ICONS
+
+/** 開源圖示庫的圖示，用填色繪製 */
+function ArtSvg({
+  name,
+  size,
+  className,
+  style,
+}: {
+  name: ArtName
+  size: number
+  className?: string
+  style?: React.CSSProperties
+}) {
+  const art = ART_ICONS[name]
+  return (
+    <svg
+      className={className}
+      style={style}
+      width={size}
+      height={size}
+      viewBox={`0 0 ${art.size} ${art.size}`}
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      {art.paths.map((p, i) => (
+        <path key={i} d={p.d} fillRule={'evenodd' in p ? 'evenodd' : undefined} />
+      ))}
     </svg>
   )
 }

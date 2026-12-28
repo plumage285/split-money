@@ -249,6 +249,13 @@ button:disabled {
   letter-spacing: 1px;
 }
 
+/* 設定頁底部的圖示授權標註 */
+.credits {
+  margin-top: 24px;
+  text-align: center;
+  font-size: 0.75rem;
+}
+
 /* ---------- 按鈕 ---------- */
 
 .button {
