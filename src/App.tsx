@@ -26,6 +26,7 @@ import SettingsPage from './pages/SettingsPage'
 import FamilyPage from './pages/FamilyPage'
 import AdminPage, { AdminFamilyPage, AdminNewFamilyPage } from './pages/AdminPage'
 import AllSettlementsPage from './pages/AllSettlementsPage'
+import CategoryDetailPage from './pages/CategoryDetailPage'
 import AppearancePage from './pages/AppearancePage'
 
 const tabs: { to: string; label: string; icon: IconName }[] = [
@@ -82,6 +83,7 @@ function SignedInApp({ userId }: { userId: string }) {
           <Route path="/groups/:groupId/settings" element={<GroupSettingsPage />} />
           <Route path="/groups/:groupId/settings/appearance" element={<AppearancePage />} />
           <Route path="/groups/:groupId/settlements" element={<AllSettlementsPage />} />
+          <Route path="/groups/:groupId/categories/:category" element={<CategoryDetailPage />} />
           <Route path="/groups/:groupId/expenses/new" element={<ExpenseFormPage />} />
           <Route path="/groups/:groupId/expenses/:expenseId" element={<ExpenseFormPage />} />
           <Route

@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import type { PersonRow } from '../data/db'
 import type { ExpenseView } from '../data/hooks'
 import type { Ledger } from '../domain/ledger'
-import { netSplits } from '../domain/refunds'
 import type { Transfer } from '../domain/settlement'
-import { CATEGORIES } from '../lib/categories'
+import { categoryTotals } from '../domain/categories'
+import { CATEGORIES, categoryOf } from '../lib/categories'
 import { formatMoney, formatSigned } from '../lib/format'
 import Avatar from './Avatar'
 import Icon from './Icon'
@@ -106,49 +106,34 @@ export function PeopleStatus({
   )
 }
 
-/** 各分類花費的整數百分比，加總剛好 100（最大餘數法） */
-function percentages(values: number[]) {
-  const total = values.reduce((a, b) => a + b, 0)
-  if (total === 0) return values.map(() => 0)
-  const raw = values.map((v) => (v / total) * 100)
-  const result = raw.map(Math.floor)
-  let left = 100 - result.reduce((a, b) => a + b, 0)
-  const order = raw.map((r, i) => [r - Math.floor(r), i]).sort((a, b) => b[0] - a[0])
-  for (const [, i] of order) {
-    if (left-- <= 0) break
-    result[i] += 1
-  }
-  return result
-}
-
-/** 花費分類的甜甜圈圖；可以切換整個群組或只看我的份額 */
+/** 花費分類的甜甜圈圖；可以切換整個群組或只看我的份額。點分類或色塊進入分類詳細（SPEC 5.5.4） */
 export function CategoryBreakdown({
+  groupId,
   expenses,
   me,
   currency,
   size = 220,
   compact,
 }: {
+  groupId: string
   expenses: ExpenseView[]
   me: string | undefined
   currency: string
   size?: number
   compact?: boolean
 }) {
+  const navigate = useNavigate()
   const [mineOnly, setMineOnly] = useState(false)
-  const totals = new Map<string, number>()
-  for (const e of expenses) {
-    // 退款已經扣掉的部分不算花費（SPEC 5.6.1）
-    const mine = () =>
-      me ? ((e.refunded > 0 ? netSplits(e.refunded, e.amount, e.splits) : e.splits)[me] ?? 0) : 0
-    const value = mineOnly ? mine() : e.amount - e.refunded
-    if (value > 0) totals.set(e.category, (totals.get(e.category) ?? 0) + value)
-  }
-  const rows = CATEGORIES.map((c) => ({ ...c, value: totals.get(c.key) ?? 0 }))
-    .filter((c) => c.value > 0)
-    .sort((a, b) => b.value - a.value)
-  const pcts = percentages(rows.map((r) => r.value))
-  const total = rows.reduce((a, r) => a + r.value, 0)
+  const { rows: totals, total } = categoryTotals(
+    expenses,
+    me,
+    mineOnly,
+    CATEGORIES.map((c) => c.key),
+  )
+  const rows = totals.map((t) => ({ ...categoryOf(t.key), value: t.value, pct: t.pct }))
+  const pcts = rows.map((r) => r.pct)
+  const detailPath = (key: string) =>
+    `/groups/${groupId}/categories/${key}${mineOnly ? '?mine=1' : ''}`
 
   const R = 70
   const C = 2 * Math.PI * R
@@ -203,6 +188,8 @@ export function CategoryBreakdown({
                   strokeDasharray={`${seg} ${C - seg}`}
                   strokeDashoffset={-starts[i]}
                   transform="rotate(-90 100 100)"
+                  className="donut-segment"
+                  onClick={() => navigate(detailPath(r.key))}
                 >
                   <title>
                     {r.label} {formatMoney(r.value, currency)}（{pcts[i]}%）
@@ -220,11 +207,14 @@ export function CategoryBreakdown({
           <ul className={`legend ${compact ? 'compact' : ''}`}>
             {rows.map((r, i) => (
               <li key={r.key}>
-                <span className="legend-swatch" style={{ background: r.color }} />
-                <Icon name={r.icon} size={18} stroke={1.7} className="muted" />
-                <span className="grow">{r.label}</span>
-                <span className="hint legend-pct">{pcts[i]}%</span>
-                <span className="amount legend-amount">{formatMoney(r.value, currency)}</span>
+                <Link className="legend-link" to={detailPath(r.key)}>
+                  <span className="legend-swatch" style={{ background: r.color }} />
+                  <Icon name={r.icon} size={18} stroke={1.7} className="muted" />
+                  <span className="grow">{r.label}</span>
+                  <span className="hint legend-pct">{pcts[i]}%</span>
+                  <span className="amount legend-amount">{formatMoney(r.value, currency)}</span>
+                  <Icon name="chev" size={16} stroke={2} className="legend-chev" />
+                </Link>
               </li>
             ))}
           </ul>

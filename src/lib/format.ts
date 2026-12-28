@@ -45,15 +45,18 @@ export function formatSigned(amount: number, currency: string) {
   return formatMoney(0, currency)
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0')
+
+/** 所有畫面上的日期都寫成 2026/12/28（SPEC 5.10） */
 export function formatDate(iso: string) {
   const d = new Date(iso)
-  return `${d.getMonth() + 1}/${d.getDate()}`
+  return `${d.getFullYear()}/${pad2(d.getMonth() + 1)}/${pad2(d.getDate())}`
 }
 
+/** 日期加時間：2026/12/28 09:05 */
 export function formatDateTime(iso: string) {
   const d = new Date(iso)
-  const time = d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false })
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()} ${time}`
+  return `${formatDate(iso)} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`
 }
 
 /** ISO 時間 ↔ datetime-local 輸入框的值（本地時區） */

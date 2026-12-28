@@ -20,7 +20,7 @@ import {
 } from '../data/familyMutations'
 import { useOnline, type MemberView } from '../data/hooks'
 import { describeError } from '../lib/errors'
-import { formatMoney } from '../lib/format'
+import { formatDate, formatMoney } from '../lib/format'
 import { groupColor } from '../lib/groupTheme'
 
 /** 管理後台（SPEC 3.4.1）：資料直接向伺服器讀取 */
@@ -74,22 +74,7 @@ function Status({ online, error }: { online: boolean; error: string | null }) {
 const matches = (text: string, query: string) =>
   text.toLowerCase().includes(query.trim().toLowerCase())
 
-function shortDate(iso: string | null) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  const today = new Date()
-  if (d.toDateString() === today.toDateString()) return '今天'
-  const yesterday = new Date(today.getTime() - 86400000)
-  if (d.toDateString() === yesterday.toDateString()) return '昨天'
-  return d.getFullYear() === today.getFullYear()
-    ? `${d.getMonth() + 1}/${d.getDate()}`
-    : `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
-}
-
-const fullDate = (iso: string) => {
-  const d = new Date(iso)
-  return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`
-}
+const lastSignIn = (iso: string | null) => (iso ? formatDate(iso) : '—')
 
 type Tab = 'families' | 'groups' | 'users'
 
@@ -250,7 +235,7 @@ function UserList({ data, query }: { data: AdminOverview; query: string }) {
                   {u.family_id && <span className="tag family">{familyName.get(u.family_id)}</span>}
                 </strong>
                 <span className="hint">
-                  {fullDate(u.created_at)} 註冊・最後登入 {shortDate(u.last_sign_in_at)}
+                  {formatDate(u.created_at)} 註冊・最後登入 {lastSignIn(u.last_sign_in_at)}
                 </span>
               </span>
               <span className="hint nowrap">{u.group_count} 個群組</span>

@@ -19,7 +19,13 @@ import { CATEGORIES } from '../lib/categories'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 import { GroupPatternMark } from '../components/Icon'
 import { CURRENCIES } from '../lib/currencies'
-import { currencySymbol, formatMoney, fromLocalInput, toLocalInput } from '../lib/format'
+import {
+  currencySymbol,
+  formatDate,
+  formatMoney,
+  fromLocalInput,
+  toLocalInput,
+} from '../lib/format'
 
 /** 新增 / 編輯帳款（SPEC 5.6） */
 export default function ExpenseFormPage() {
@@ -361,10 +367,7 @@ function RefundSection({
                 <span className="grow">
                   <strong>{name(r.receivedByPersonId)}</strong> 收到退款
                   <span className="hint block">
-                    {new Date(r.occurredAt).toLocaleDateString('zh-TW', {
-                      month: 'long',
-                      day: 'numeric',
-                    })}
+                    {formatDate(r.occurredAt)}
                     {r.note ? `・${r.note}` : ''}
                   </span>
                 </span>

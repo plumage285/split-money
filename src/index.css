@@ -1649,6 +1649,26 @@ textarea.input {
   border-top: 1px solid var(--line);
 }
 
+/* 點分類進入分類詳細（SPEC 5.5.4） */
+.legend-link {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 12px;
+  min-height: 50px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.legend-chev {
+  color: #a3a5a7;
+  flex-shrink: 0;
+}
+
+.donut-segment {
+  cursor: pointer;
+}
+
 .legend-swatch {
   width: 12px;
   height: 12px;
@@ -2722,5 +2742,257 @@ textarea.input {
   .records,
   .activities {
     margin-bottom: 0;
+  }
+}
+
+/* ---------- 分類詳細（SPEC 5.5.4） ---------- */
+.category-page {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+.category-header h1 {
+  font-size: 1.2rem;
+  font-weight: 500;
+}
+
+.category-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.category-header-spacer {
+  width: 44px;
+  flex-shrink: 0;
+}
+
+.category-summary {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 16px;
+}
+
+.category-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.category-summary-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.category-total {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.category-people {
+  padding: 14px 16px 10px;
+}
+
+.category-people-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-bottom: 4px;
+}
+
+.category-people-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.category-people ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.category-people li {
+  display: grid;
+  grid-template-columns: 56px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  font-size: 0.875rem;
+}
+
+.category-people li.me {
+  font-weight: 600;
+}
+
+.category-person {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-bar {
+  height: 10px;
+  border-radius: 5px;
+  background: #efeeea;
+  overflow: hidden;
+}
+
+.category-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 5px;
+  opacity: 0.55;
+}
+
+.category-people li.me .category-bar span {
+  opacity: 1;
+}
+
+.category-person-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 2px 10px;
+}
+
+.category-list-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.category-sort {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 17px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.category-sort select {
+  appearance: none;
+  border: none;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  outline: none;
+  cursor: pointer;
+}
+
+.category-list {
+  list-style: none;
+  padding: 0;
+  overflow: hidden;
+}
+
+.category-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.category-list a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.category-list a:hover {
+  background: #f7f6f2;
+}
+
+.category-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.category-item-title {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-item-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (min-width: 1024px) {
+  .category-page {
+    max-width: none;
+  }
+
+  .category-top {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 22px;
+  }
+
+  .category-top .page-header {
+    flex: 1;
+    margin-bottom: 0;
+  }
+
+  .category-top .category-mode {
+    width: 280px;
+    margin-bottom: 0;
+  }
+
+  .category-title {
+    align-items: flex-start;
+  }
+
+  .category-header h1 {
+    font-size: 1.6rem;
+  }
+
+  .category-layout {
+    display: flex;
+    align-items: flex-start;
+    gap: 24px;
+  }
+
+  .category-side {
+    width: 360px;
+    flex-shrink: 0;
+  }
+
+  .category-main {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .category-list-head {
+    margin-top: 0;
   }
 }

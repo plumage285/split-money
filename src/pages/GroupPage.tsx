@@ -24,7 +24,13 @@ import { archiveGroup, discardFailed, unarchiveGroup } from '../data/mutations'
 import { describeActivity } from '../lib/activityText'
 import { categoryOf } from '../lib/categories'
 import { describeError } from '../lib/errors'
-import { formatDateTime, formatMoney, formatSigned, formatWithCode } from '../lib/format'
+import {
+  formatDate,
+  formatDateTime,
+  formatMoney,
+  formatSigned,
+  formatWithCode,
+} from '../lib/format'
 import { netSplits } from '../domain/refunds'
 import { buildReport } from '../domain/report'
 import { isMyExpense, isMyRepayment } from '../domain/related'
@@ -286,7 +292,12 @@ export default function GroupPage() {
             <>
               {tab === 'stats' && (
                 <div className="card mobile-only">
-                  <CategoryBreakdown expenses={expenses} me={me} currency={currency} />
+                  <CategoryBreakdown
+                    groupId={group.id}
+                    expenses={expenses}
+                    me={me}
+                    currency={currency}
+                  />
                   <p className="hint">外幣帳款以記帳時鎖定的匯率換算成 {currency}。</p>
                 </div>
               )}
@@ -312,7 +323,13 @@ export default function GroupPage() {
           {hasRecords && (
             <div className="card">
               <h2>花費分類</h2>
-              <CategoryBreakdown expenses={expenses} me={me} currency={currency} size={180} />
+              <CategoryBreakdown
+                groupId={group.id}
+                expenses={expenses}
+                me={me}
+                currency={currency}
+                size={180}
+              />
             </div>
           )}
           {!settled && (
@@ -505,11 +522,6 @@ function Records({
   )
 }
 
-function shortDate(iso: string) {
-  const d = new Date(iso)
-  return `${d.getMonth() + 1}月${d.getDate()}日`
-}
-
 function ExpenseRecord({
   groupId,
   expense: e,
@@ -587,7 +599,7 @@ function ExpenseRecord({
           )}
         </span>
         <span className="record-side">
-          <span className="record-date">{shortDate(e.occurredAt)}</span>
+          <span className="record-date">{formatDate(e.occurredAt)}</span>
           {mine > 0 ? (
             <>
               <span className="record-side-label lent">你借出</span>
@@ -635,7 +647,7 @@ function RefundRecord({
           <strong>{to}</strong>
         </span>
         <span className="hint">
-          ・{expense.title}・{shortDate(r.occurredAt)}
+          ・{expense.title}・{formatDate(r.occurredAt)}
           {r.pending && '・待同步'}
         </span>
       </Link>
@@ -672,7 +684,7 @@ function RepaymentRecord({
           <strong className="amount">{formatMoney(r.amount, currency)}</strong>
         </span>
         <span className="hint">
-          ・{shortDate(r.occurredAt)}
+          ・{formatDate(r.occurredAt)}
           {r.pending && '・待同步'}
         </span>
       </Link>
