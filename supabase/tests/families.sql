@@ -83,16 +83,35 @@ set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000c1", 
 
 do $$
 begin
-  -- 同群組看得到家庭（結算需要），但不能修改
+  -- 同群組看得到家庭（結算需要）；不能改家庭本身，但可以改這個群組的家庭模式（SPEC 5.9）
   assert exists (select 1 from public.families where id = '00000000-0000-4000-8000-0000000000f1'),
     '同群組的丙應看得到甲家';
 
+  -- 丙幫甲家把群組內戶長改成甲，再改回乙
+  perform public.set_group_family('00000000-0000-4000-8000-000000000f01',
+    '00000000-0000-4000-8000-0000000000f1', true, '00000000-0000-4000-8000-0000000000a2');
+  assert (select head_person_id from public.group_family_settings
+    where group_id = '00000000-0000-4000-8000-000000000f01') = '00000000-0000-4000-8000-0000000000a2',
+    '群組成員應該能幫別的家庭改群組內戶長';
+  perform public.set_group_family('00000000-0000-4000-8000-000000000f01',
+    '00000000-0000-4000-8000-0000000000f1', true, '00000000-0000-4000-8000-0000000000b2');
+
+  -- 戶長還是要是那個家庭的人
   begin
     perform public.set_group_family('00000000-0000-4000-8000-000000000f01',
-      '00000000-0000-4000-8000-0000000000f1', false, null);
-    raise exception 'expected not_family_member';
+      '00000000-0000-4000-8000-0000000000f1', true, '00000000-0000-4000-8000-0000000000c2');
+    raise exception 'expected invalid_head';
   exception when others then
-    if sqlerrm <> 'not_family_member' then raise; end if;
+    if sqlerrm <> 'invalid_head' then raise; end if;
+  end;
+
+  -- 不是群組成員不能設定
+  begin
+    perform public.set_group_family('00000000-0000-4000-8000-000000000f02',
+      '00000000-0000-4000-8000-0000000000f1', true, null);
+    raise exception 'expected not_a_member';
+  exception when others then
+    if sqlerrm <> 'not_a_member' then raise; end if;
   end;
 
   begin

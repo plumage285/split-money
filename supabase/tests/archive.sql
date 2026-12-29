@@ -83,7 +83,7 @@ begin
   end;
 end $$;
 
--- 乙不是建立者，不能移除別人；但可以封存
+-- 乙不是建立者：可以移除別人（SPEC 5.9），但不能移除建立者或自己；也可以封存
 set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000b1", "role": "authenticated"}';
 
 do $$
@@ -92,10 +92,23 @@ declare
 begin
   begin
     perform public.remove_group_member(g, '00000000-0000-4000-8000-0000000000a2');
-    raise exception 'expected not_creator';
+    raise exception 'expected cannot_remove_creator';
   exception when others then
-    if sqlerrm <> 'not_creator' then raise; end if;
+    if sqlerrm <> 'cannot_remove_creator' then raise; end if;
   end;
+  begin
+    perform public.remove_group_member(g, '00000000-0000-4000-8000-0000000000b2');
+    raise exception 'expected use_leave_group';
+  exception when others then
+    if sqlerrm <> 'use_leave_group' then raise; end if;
+  end;
+
+  -- 乙加入一位虛擬成員再把他移除：不是建立者也可以
+  perform public.add_group_members(g,
+    '[{"kind": "virtual", "person_id": "00000000-0000-4000-8000-0000000000e4", "display_name": "阿凱"}]');
+  perform public.remove_group_member(g, '00000000-0000-4000-8000-0000000000e4');
+  assert not exists (select 1 from public.group_members where group_id = g
+    and person_id = '00000000-0000-4000-8000-0000000000e4' and left_at is null), '乙應該能移除別人';
 
   perform public.archive_group(g);
   perform public.archive_group(g); -- 重送

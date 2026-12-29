@@ -5,7 +5,6 @@ import Avatar from '../components/Avatar'
 import MemberPicker from '../components/MemberPicker'
 import OfflineHint from '../components/OfflineHint'
 import SyncBadge from '../components/SyncBadge'
-import { useIsAdmin } from '../data/admin'
 import { setGroupFamily } from '../data/familyMutations'
 import {
   useGroup,
@@ -163,7 +162,8 @@ export default function GroupSettingsPage() {
               {!m.userId && <span className="tag">虛擬</span>}
               {m.id === group.creatorPersonId && <span className="tag">建立者</span>}
               {m.pending && <span className="hint">待同步</span>}
-              {isCreator && m.id !== me && !m.pending && !group.archivedAt && (
+              {/* 群組任何成員都可以移除別人，建立者除外；自己用「退出群組」（SPEC 5.9） */}
+              {m.id !== me && m.id !== group.creatorPersonId && !m.pending && !group.archivedAt && (
                 <button
                   className="link-button danger"
                   disabled={!online || (ledger?.balances[m.id] ?? 0) !== 0}
@@ -176,11 +176,11 @@ export default function GroupSettingsPage() {
             </li>
           ))}
         </ul>
-        {isCreator && !group.archivedAt && (
+        {!group.archivedAt && (members?.length ?? 0) > 2 && (
           <p className="hint">還有待收或待付金額的成員，要結清後才能移除。</p>
         )}
         <OfflineHint
-          show={isCreator && !group.archivedAt && !online}
+          show={!group.archivedAt && !online && (members?.length ?? 0) > 2}
           text="需要連上網路才能移除成員"
         />
 
@@ -220,7 +220,7 @@ export default function GroupSettingsPage() {
           ))}
       </div>
 
-      <FamilyModes groupId={group.id} me={me} archived={Boolean(group.archivedAt)} />
+      <FamilyModes groupId={group.id} archived={Boolean(group.archivedAt)} />
 
       <GroupSettings
         groupId={group.id}
@@ -336,19 +336,10 @@ function GroupSettings({
   )
 }
 
-/** 群組內的家庭模式（SPEC 5.9、6.4）：該家庭的成員和系統管理員可以修改 */
-function FamilyModes({
-  groupId,
-  me,
-  archived,
-}: {
-  groupId: string
-  me: string | undefined
-  archived: boolean
-}) {
+/** 群組內的家庭模式（SPEC 5.9、6.4）：群組任何成員都可以修改 */
+function FamilyModes({ groupId, archived }: { groupId: string; archived: boolean }) {
   const families = useGroupFamilies(groupId)
   const online = useOnline()
-  const isAdmin = useIsAdmin(online)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -380,8 +371,8 @@ function FamilyModes({
       )}
       <ul className="family-mode-list">
         {families.map((f) => {
-          const mine = f.family.members.some((m) => m.id === me)
-          const editable = (mine || isAdmin) && !archived && !busy && online
+          // 群組任何成員都可以改，方便幫別人設定（SPEC 5.9）
+          const editable = !archived && !busy && online
           const headName = f.inGroup.find((m) => m.id === f.effectiveHeadId)?.displayName
           const globalHead = f.family.members.find((m) => m.id === f.family.headPersonId)
           const globalHeadInGroup = f.inGroup.some((m) => m.id === f.family.headPersonId)
@@ -426,8 +417,7 @@ function FamilyModes({
                 ) : (
                   <p className="hint">戶長：{headName}</p>
                 ))}
-              {!mine && !isAdmin && <p className="hint">只有這個家庭的成員可以修改。</p>}
-              <OfflineHint show={mine && !archived && !online} />
+              <OfflineHint show={!archived && !online} />
             </li>
           )
         })}
