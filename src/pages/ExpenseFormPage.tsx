@@ -115,6 +115,25 @@ function ExpenseForm({
   )
   const [itemsFromReceipt, setItemsFromReceipt] = useState(false)
   const [editing, setEditing] = useState<number | 'new' | null>(null)
+  // 刪掉的品項在下方顯示幾秒「已刪除 牛乳・復原」
+  const [deleted, setDeleted] = useState<{ item: FormItem; index: number } | null>(null)
+  useEffect(() => {
+    if (!deleted) return
+    const t = setTimeout(() => setDeleted(null), 5000)
+    return () => clearTimeout(t)
+  }, [deleted])
+  const removeItem = (index: number) => {
+    setDeleted({ item: items[index], index })
+    setItems(items.filter((_, i) => i !== index))
+    setScanned((s) => ({ ...s, items: false }))
+  }
+  const undoDelete = () => {
+    if (!deleted) return
+    const next = [...items]
+    next.splice(Math.min(deleted.index, next.length), 0, deleted.item)
+    setItems(next)
+    setDeleted(null)
+  }
   const [occurredAt, setOccurredAt] = useState(() =>
     toLocalInput(expense?.occurredAt ?? new Date().toISOString()),
   )
@@ -353,7 +372,7 @@ function ExpenseForm({
   }
 
   return (
-    <section className="narrow" style={groupStyle(group.color)}>
+    <section className="narrow expense-form" style={groupStyle(group.color)}>
       <header className="page-header">
         <button className="back" onClick={() => navigate(-1)} aria-label="返回">
           <Icon name="back" size={24} />
@@ -364,477 +383,505 @@ function ExpenseForm({
       {readOnly && <p className="notice">群組已封存，只能查看。</p>}
 
       <fieldset disabled={readOnly} className="plain">
-        <div className="amount-block">
-          <GroupPatternMark icon={groupPattern(group.pattern).icon} />
-          <div className="amount-block-head">
-            <select
-              className="currency-pill"
-              value={currency}
-              aria-label="幣別"
-              onChange={(e) => changeCurrency(e.target.value)}
-            >
-              {currencyOptions(group.currency, currency).map((code) => (
-                <option key={code} value={code}>
-                  {code}
-                </option>
-              ))}
-            </select>
-            <span className="grow">
-              {autoSource === 'payers'
-                ? '金額・各付款人加總'
-                : autoSource === 'items'
-                  ? '金額・品項加總'
-                  : autoSource === 'custom'
-                    ? '金額・每人加總'
-                    : '金額'}
-            </span>
-            {!readOnly && (
-              <button
-                type="button"
-                className="scan-button"
-                disabled={!online || Boolean(scanning)}
-                onClick={() => photoInput.current?.click()}
-              >
-                <Icon name="camera" size={16} />
-                掃描收據
-              </button>
+        {/* 電腦版：左邊填資料、右邊品項；手機版照原本的順序排（SPEC 5.6.4） */}
+        <div className="expense-grid">
+          <div className="expense-main">
+            <div className="amount-block">
+              <GroupPatternMark icon={groupPattern(group.pattern).icon} />
+              <div className="amount-block-head">
+                <select
+                  className="currency-pill"
+                  value={currency}
+                  aria-label="幣別"
+                  onChange={(e) => changeCurrency(e.target.value)}
+                >
+                  {currencyOptions(group.currency, currency).map((code) => (
+                    <option key={code} value={code}>
+                      {code}
+                    </option>
+                  ))}
+                </select>
+                <span className="grow">
+                  {autoSource === 'payers'
+                    ? '金額・各付款人加總'
+                    : autoSource === 'items'
+                      ? '金額・品項加總'
+                      : autoSource === 'custom'
+                        ? '金額・每人加總'
+                        : '金額'}
+                </span>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    className="scan-button"
+                    disabled={!online || Boolean(scanning)}
+                    onClick={() => photoInput.current?.click()}
+                  >
+                    <Icon name="camera" size={16} />
+                    掃描收據
+                  </button>
+                )}
+                <input
+                  ref={photoInput}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (file) void scan(file)
+                  }}
+                />
+              </div>
+              <label className="amount-block-input">
+                <span>{currencySymbol(currency)}</span>
+                <input
+                  inputMode="decimal"
+                  value={multi && autoTotal ? (payerSum ? String(payerSum) : '') : amountText}
+                  readOnly={multi && autoTotal}
+                  placeholder={autoSource && original > 0 ? String(original) : '0'}
+                  aria-label="金額"
+                  className={scanned.amount ? 'scanned' : undefined}
+                  onChange={(e) => {
+                    setAmountText(sanitizeAmount(e.target.value))
+                    setScanned((s) => ({ ...s, amount: false }))
+                  }}
+                />
+              </label>
+              {foreign && validAmount && (
+                <span className="amount-block-sub">
+                  1 {currency} = {rate} {group.currency}・換算 {formatMoney(amount, group.currency)}
+                </span>
+              )}
+              {refunded > 0 && (
+                <span className="amount-block-sub">原本付的金額不用改，退款另外記在下方</span>
+              )}
+            </div>
+            {!online && !scanNote && !readOnly && (
+              <p className="scan-hint">沒有網路時不能掃描收據，可以先手動輸入</p>
             )}
-            <input
-              ref={photoInput}
-              type="file"
-              accept="image/*"
-              hidden
-              onChange={(e) => {
-                const file = e.target.files?.[0]
-                e.target.value = ''
-                if (file) void scan(file)
-              }}
-            />
-          </div>
-          <label className="amount-block-input">
-            <span>{currencySymbol(currency)}</span>
-            <input
-              inputMode="decimal"
-              value={multi && autoTotal ? (payerSum ? String(payerSum) : '') : amountText}
-              readOnly={multi && autoTotal}
-              placeholder={autoSource && original > 0 ? String(original) : '0'}
-              aria-label="金額"
-              className={scanned.amount ? 'scanned' : undefined}
-              onChange={(e) => {
-                setAmountText(sanitizeAmount(e.target.value))
-                setScanned((s) => ({ ...s, amount: false }))
-              }}
-            />
-          </label>
-          {foreign && validAmount && (
-            <span className="amount-block-sub">
-              1 {currency} = {rate} {group.currency}・換算 {formatMoney(amount, group.currency)}
-            </span>
-          )}
-          {refunded > 0 && (
-            <span className="amount-block-sub">原本付的金額不用改，退款另外記在下方</span>
-          )}
-        </div>
-        {!online && !scanNote && !readOnly && (
-          <p className="scan-hint">沒有網路時不能掃描收據，可以先手動輸入</p>
-        )}
-        {scanNote && (
-          <div className={`scan-note ${scanNote.kind}`} role="status">
-            <Icon
-              name={
-                scanNote.kind === 'ok' ? 'check' : scanNote.kind === 'info' ? 'refresh' : 'alert'
-              }
-              size={18}
-            />
-            <span>
-              {scanNote.text}
-              {scanNote.sub && <small>{scanNote.sub}</small>}
-            </span>
-            <button type="button" aria-label="關閉" onClick={() => setScanNote(null)}>
-              <Icon name="close" size={16} />
-            </button>
-          </div>
-        )}
-        {belowRefunded && (
-          <p className="notice">
-            已經退了 {formatMoney(refunded, group.currency)}，金額不能比這個少。
-          </p>
-        )}
-        {foreign && (
-          <div className="rate-box">
-            <label className="rate-row">
-              <span>1 {currency} =</span>
+            {scanNote && (
+              <div className={`scan-note ${scanNote.kind}`} role="status">
+                <Icon
+                  name={
+                    scanNote.kind === 'ok'
+                      ? 'check'
+                      : scanNote.kind === 'info'
+                        ? 'refresh'
+                        : 'alert'
+                  }
+                  size={18}
+                />
+                <span>
+                  {scanNote.text}
+                  {scanNote.sub && <small>{scanNote.sub}</small>}
+                </span>
+                <button type="button" aria-label="關閉" onClick={() => setScanNote(null)}>
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+            )}
+            {belowRefunded && (
+              <p className="notice">
+                已經退了 {formatMoney(refunded, group.currency)}，金額不能比這個少。
+              </p>
+            )}
+            {foreign && (
+              <div className="rate-box">
+                <label className="rate-row">
+                  <span>1 {currency} =</span>
+                  <input
+                    className="input rate-input"
+                    inputMode="decimal"
+                    value={rateText}
+                    aria-label="匯率"
+                    onChange={(e) => setRateText(e.target.value.replace(/[^\d.]/g, ''))}
+                  />
+                  <span>{group.currency}</span>
+                </label>
+                {suggestedRate ? (
+                  <p className="hint">
+                    {rates?.date} 的匯率是 {suggestedRate}
+                    {Number(rateText) !== suggestedRate && (
+                      <>
+                        {' '}
+                        <button
+                          type="button"
+                          className="link-button"
+                          onClick={() => setRateText(String(suggestedRate))}
+                        >
+                          使用這個匯率
+                        </button>
+                      </>
+                    )}
+                    <br />
+                    可以改成信用卡帳單上的實際匯率。匯率資料來源：ExchangeRate-API
+                  </p>
+                ) : (
+                  <p className="hint">目前沒有 {currency} 的匯率資料，請手動輸入。</p>
+                )}
+              </div>
+            )}
+            <label className="field">
+              <span>標題</span>
               <input
-                className="input rate-input"
-                inputMode="decimal"
-                value={rateText}
-                aria-label="匯率"
-                onChange={(e) => setRateText(e.target.value.replace(/[^\d.]/g, ''))}
+                className={`input ${scanned.title ? 'scanned' : ''}`}
+                value={title}
+                maxLength={100}
+                placeholder="例如：晚餐"
+                onChange={(e) => {
+                  setTitle(e.target.value)
+                  setScanned((s) => ({ ...s, title: false }))
+                }}
               />
-              <span>{group.currency}</span>
             </label>
-            {suggestedRate ? (
-              <p className="hint">
-                {rates?.date} 的匯率是 {suggestedRate}
-                {Number(rateText) !== suggestedRate && (
-                  <>
-                    {' '}
+
+            <div className="field">
+              <span>分類</span>
+              <div className="category-grid">
+                {CATEGORIES.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    aria-pressed={category === c.key}
+                    className={`category-option ${category === c.key ? 'selected' : ''}`}
+                    onClick={() => setCategory(c.key)}
+                  >
+                    <Icon name={c.icon} size={20} />
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {payerRows ? (
+              <div className="field">
+                <span>誰付的錢</span>
+                <ul className="payer-list">
+                  {payerRows.map((row, i) => {
+                    const others = new Set(
+                      payerRows.map((r) => r.personId).filter((_, j) => j !== i),
+                    )
+                    const showFill = !autoTotal && !(Number(row.text) > 0) && payerDiff > 0
+                    return (
+                      <li key={i} className="payer-row">
+                        <PersonPicker
+                          label={`付款人 ${i + 1}`}
+                          value={row.personId}
+                          onChange={(id) => updatePayer(i, { personId: id })}
+                          members={members.filter((m) => !others.has(m.id))}
+                          me={me}
+                        />
+                        <label className="payer-amount">
+                          <span>{currencySymbol(currency)}</span>
+                          <input
+                            inputMode="decimal"
+                            value={row.text}
+                            placeholder="金額"
+                            aria-label={`付款人 ${i + 1} 的金額`}
+                            onChange={(e) =>
+                              updatePayer(i, { text: sanitizeAmount(e.target.value) })
+                            }
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          className="icon-button payer-remove"
+                          aria-label="移除付款人"
+                          onClick={() => removePayer(i)}
+                        >
+                          <Icon name="close" size={18} />
+                        </button>
+                        {showFill && (
+                          <button
+                            type="button"
+                            className="chip-button payer-fill"
+                            onClick={() => updatePayer(i, { text: String(payerDiff) })}
+                          >
+                            填入剩下的
+                          </button>
+                        )}
+                      </li>
+                    )
+                  })}
+                </ul>
+                {payerRows.length < memberIds.length && (
+                  <button type="button" className="add-link" onClick={addPayer}>
+                    <Icon name="plus" size={18} />
+                    新增付款人
+                  </button>
+                )}
+                {original > 0 && (
+                  <p className={`payer-status ${payerDiff === 0 ? 'ok' : 'short'}`}>
+                    {payerDiff === 0 && <Icon name="check" size={16} />}
+                    {payerDiff === 0
+                      ? `加起來 ${money(original, currency)}，跟總金額一樣`
+                      : `${payerDiff > 0 ? '還差' : '多了'} ${money(Math.abs(payerDiff), currency)}，加起來要等於總金額 ${money(original, currency)}`}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="field">
+                <PersonSelect
+                  label="誰付的錢"
+                  value={payer}
+                  onChange={setPayer}
+                  members={members}
+                  me={me}
+                />
+                {memberIds.length > 1 && (
+                  <button type="button" className="add-link" onClick={openMulti}>
+                    <Icon name="plus" size={18} />
+                    還有其他付款人？
+                  </button>
+                )}
+              </div>
+            )}
+
+            <div className="field">
+              <span className="field-row">
+                分攤的人
+                <span className="split-head-tools">
+                  {splitMode !== 'custom' && (
                     <button
                       type="button"
                       className="link-button"
-                      onClick={() => setRateText(String(suggestedRate))}
+                      onClick={() =>
+                        setParticipants(participants.length === memberIds.length ? [] : memberIds)
+                      }
                     >
-                      使用這個匯率
+                      {participants.length === memberIds.length ? '全部取消' : '全選'}
                     </button>
-                  </>
-                )}
-                <br />
-                可以改成信用卡帳單上的實際匯率。匯率資料來源：ExchangeRate-API
-              </p>
-            ) : (
-              <p className="hint">目前沒有 {currency} 的匯率資料，請手動輸入。</p>
-            )}
-          </div>
-        )}
-        <label className="field">
-          <span>標題</span>
-          <input
-            className={`input ${scanned.title ? 'scanned' : ''}`}
-            value={title}
-            maxLength={100}
-            placeholder="例如：晚餐"
-            onChange={(e) => {
-              setTitle(e.target.value)
-              setScanned((s) => ({ ...s, title: false }))
-            }}
-          />
-        </label>
+                  )}
+                  <SplitModeMenu
+                    value={splitMode}
+                    onChange={setSplitMode}
+                    equalLabel={`均分 ${ordered.length} 人`}
+                    itemCount={items.length}
+                  />
+                </span>
+              </span>
+              {splitMode === 'equal' && (
+                <p className="hint">付款人不一定要分攤，例如幫朋友代墊時，只勾選實際使用的人。</p>
+              )}
+              {splitMode === 'equal' && (
+                <ul className="split-list">
+                  {members.map((m) => {
+                    const checked = participants.includes(m.id)
+                    return (
+                      <li key={m.id}>
+                        <label className={`split-row ${checked ? 'checked' : ''}`}>
+                          <input type="checkbox" checked={checked} onChange={() => toggle(m.id)} />
+                          <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
+                          <span className="grow">{m.displayName}</span>
+                          <span className="amount">
+                            {checked && splits[m.id] !== undefined
+                              ? formatMoney(splits[m.id], group.currency)
+                              : ''}
+                          </span>
+                        </label>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              {splitMode === 'custom' && (
+                <>
+                  <ul className="split-list">
+                    {members.map((m) => {
+                      const text = customTexts[m.id] ?? ''
+                      return (
+                        <li key={m.id} className="custom-row">
+                          <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
+                          <span className="grow">{m.displayName}</span>
+                          {!(Number(text) > 0) && customLeft > 0 && (
+                            <button
+                              type="button"
+                              className="chip-button"
+                              onClick={() =>
+                                setCustomTexts({ ...customTexts, [m.id]: String(customLeft) })
+                              }
+                            >
+                              填入剩下的
+                            </button>
+                          )}
+                          <label className="payer-amount">
+                            <span>{currencySymbol(currency)}</span>
+                            <input
+                              inputMode="decimal"
+                              value={text}
+                              placeholder="0"
+                              aria-label={`${m.displayName} 的金額`}
+                              onChange={(e) =>
+                                setCustomTexts({
+                                  ...customTexts,
+                                  [m.id]: sanitizeAmount(e.target.value),
+                                })
+                              }
+                            />
+                          </label>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  {original > 0 && (
+                    <p className={`payer-status ${customLeft === 0 ? 'ok' : 'short'}`}>
+                      {customLeft === 0 && <Icon name="check" size={16} />}
+                      {customLeft === 0
+                        ? `加起來 ${money(original, currency)}，跟總金額一樣`
+                        : `${customLeft > 0 ? '還差' : '多了'} ${money(Math.abs(customLeft), currency)}，加起來要等於總金額 ${money(original, currency)}`}
+                    </p>
+                  )}
+                  <p className="hint">沒填金額的人不分攤。</p>
+                </>
+              )}
+              {splitMode === 'items' && (
+                <>
+                  <ul className="split-list">
+                    {members.map((m) => {
+                      const checked = participants.includes(m.id)
+                      const p = itemSplit?.ok ? itemSplit.people[m.id] : undefined
+                      // 組成取整數時，差額用總額減掉前兩項，加起來才會跟右邊一樣
+                      const whole = WHOLE_CURRENCIES.has(currency)
+                      const r = (n: number) => (whole ? Math.round(n) : n)
+                      const shownDiff = p
+                        ? round2(
+                            r(foreign ? p.total : (splits[m.id] ?? p.total)) -
+                              r(p.own) -
+                              r(p.shared),
+                          )
+                        : 0
+                      const parts = p
+                        ? [
+                            p.own > 0 && `個人 ${shownMoney(p.own, currency)}`,
+                            p.shared > 0 && `大家分 ${shownMoney(p.shared, currency)}`,
+                            Math.abs(p.diff) >= 0.005 &&
+                              `差額 ${originalMoney(shownDiff, currency)}`,
+                          ].filter(Boolean)
+                        : []
+                      return (
+                        <li key={m.id}>
+                          <label className={`split-row ${checked || p ? 'checked' : ''}`}>
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              aria-label={`${m.displayName} 一起分大家分的品項`}
+                              onChange={() => toggle(m.id)}
+                            />
+                            <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
+                            <span className="grow">
+                              {m.displayName}
+                              {parts.length > 0 && (
+                                <span className="hint block">{parts.join('・')}</span>
+                              )}
+                            </span>
+                            <span className="amount split-amount">
+                              {splits[m.id] !== undefined &&
+                                formatMoney(splits[m.id], group.currency)}
+                              {p && foreign && (
+                                <span className="hint block">{shownMoney(p.total, currency)}</span>
+                              )}
+                            </span>
+                          </label>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                  <p className="hint">
+                    勾選的人一起分「大家分」的品項；金額是品項算出來的，不能直接改。
+                  </p>
+                </>
+              )}
+            </div>
 
-        <div className="field">
-          <span>分類</span>
-          <div className="category-grid">
-            {CATEGORIES.map((c) => (
-              <button
-                key={c.key}
-                type="button"
-                aria-pressed={category === c.key}
-                className={`category-option ${category === c.key ? 'selected' : ''}`}
-                onClick={() => setCategory(c.key)}
-              >
-                <Icon name={c.icon} size={20} />
-                {c.label}
-              </button>
-            ))}
-          </div>
-        </div>
+            <label className="field expense-late">
+              <span>日期</span>
+              <input
+                className="input"
+                type="datetime-local"
+                value={occurredAt}
+                onChange={(e) => setOccurredAt(e.target.value)}
+              />
+            </label>
 
-        {payerRows ? (
-          <div className="field">
-            <span>誰付的錢</span>
-            <ul className="payer-list">
-              {payerRows.map((row, i) => {
-                const others = new Set(payerRows.map((r) => r.personId).filter((_, j) => j !== i))
-                const showFill = !autoTotal && !(Number(row.text) > 0) && payerDiff > 0
-                return (
-                  <li key={i} className="payer-row">
-                    <PersonPicker
-                      label={`付款人 ${i + 1}`}
-                      value={row.personId}
-                      onChange={(id) => updatePayer(i, { personId: id })}
-                      members={members.filter((m) => !others.has(m.id))}
-                      me={me}
-                    />
-                    <label className="payer-amount">
-                      <span>{currencySymbol(currency)}</span>
-                      <input
-                        inputMode="decimal"
-                        value={row.text}
-                        placeholder="金額"
-                        aria-label={`付款人 ${i + 1} 的金額`}
-                        onChange={(e) => updatePayer(i, { text: sanitizeAmount(e.target.value) })}
-                      />
-                    </label>
-                    <button
-                      type="button"
-                      className="icon-button payer-remove"
-                      aria-label="移除付款人"
-                      onClick={() => removePayer(i)}
-                    >
-                      <Icon name="close" size={18} />
-                    </button>
-                    {showFill && (
-                      <button
-                        type="button"
-                        className="chip-button payer-fill"
-                        onClick={() => updatePayer(i, { text: String(payerDiff) })}
-                      >
-                        填入剩下的
-                      </button>
-                    )}
-                  </li>
-                )
-              })}
-            </ul>
-            {payerRows.length < memberIds.length && (
-              <button type="button" className="add-link" onClick={addPayer}>
-                <Icon name="plus" size={18} />
-                新增付款人
-              </button>
-            )}
-            {original > 0 && (
-              <p className={`payer-status ${payerDiff === 0 ? 'ok' : 'short'}`}>
-                {payerDiff === 0 && <Icon name="check" size={16} />}
-                {payerDiff === 0
-                  ? `加起來 ${money(original, currency)}，跟總金額一樣`
-                  : `${payerDiff > 0 ? '還差' : '多了'} ${money(Math.abs(payerDiff), currency)}，加起來要等於總金額 ${money(original, currency)}`}
-              </p>
-            )}
+            <label className="field expense-late">
+              <span>備註</span>
+              <textarea
+                className="input"
+                rows={Math.min(10, Math.max(3, note.split('\n').length + 1))}
+                maxLength={500}
+                placeholder="選填，例如：含 10% 服務費"
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </label>
           </div>
-        ) : (
-          <div className="field">
-            <PersonSelect
-              label="誰付的錢"
-              value={payer}
-              onChange={setPayer}
+          <div className="field expense-side">
+            <span className="field-row">
+              品項
+              <span className="hint">
+                {splitMode === 'items'
+                  ? '點品項選要分給誰'
+                  : items.length > 0
+                    ? `${items.length} 項・加總 ${money(itemsTotal(items), currency)}`
+                    : '選填'}
+              </span>
+            </span>
+            <ItemList
+              items={items}
+              diff={diff}
+              diffNote={itemsFromReceipt ? '稅、折扣或服務費' : '沒有列出來的部分'}
+              diffMode={diffMode}
+              onDiffMode={setDiffChoice}
+              assign={splitMode === 'items'}
               members={members}
               me={me}
+              currency={currency}
+              scanned={scanned.items}
+              onEdit={setEditing}
+              onDelete={removeItem}
+              onAdd={() => setEditing('new')}
             />
-            {memberIds.length > 1 && (
-              <button type="button" className="add-link" onClick={openMulti}>
-                <Icon name="plus" size={18} />
-                還有其他付款人？
-              </button>
+            {itemProblem && <p className="payer-status short">{itemProblem}</p>}
+            {splitMode === 'items' && items.length > 0 && original > 0 && !itemProblem && (
+              <p className="payer-status ok">
+                <Icon name="check" size={16} />
+                加起來 {money(original, currency)}，跟總金額一樣
+              </p>
+            )}
+            {splitMode !== 'items' && items.length === 0 && (
+              <p className="hint">
+                列出買了什麼；分攤方式選「依品項分攤」可以把個人物品分給特定的人。
+              </p>
             )}
           </div>
-        )}
-
-        <div className="field">
-          <span className="field-row">
-            分攤的人
-            <span className="split-head-tools">
-              {splitMode !== 'custom' && (
-                <button
-                  type="button"
-                  className="link-button"
-                  onClick={() =>
-                    setParticipants(participants.length === memberIds.length ? [] : memberIds)
-                  }
-                >
-                  {participants.length === memberIds.length ? '全部取消' : '全選'}
-                </button>
-              )}
-              <SplitModeMenu
-                value={splitMode}
-                onChange={setSplitMode}
-                equalLabel={`均分 ${ordered.length} 人`}
-                itemCount={items.length}
-              />
-            </span>
-          </span>
-          {splitMode === 'equal' && (
-            <p className="hint">付款人不一定要分攤，例如幫朋友代墊時，只勾選實際使用的人。</p>
-          )}
-          {splitMode === 'equal' && (
-            <ul className="split-list">
-              {members.map((m) => {
-                const checked = participants.includes(m.id)
-                return (
-                  <li key={m.id}>
-                    <label className={`split-row ${checked ? 'checked' : ''}`}>
-                      <input type="checkbox" checked={checked} onChange={() => toggle(m.id)} />
-                      <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
-                      <span className="grow">{m.displayName}</span>
-                      <span className="amount">
-                        {checked && splits[m.id] !== undefined
-                          ? formatMoney(splits[m.id], group.currency)
-                          : ''}
-                      </span>
-                    </label>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          {splitMode === 'custom' && (
-            <>
-              <ul className="split-list">
-                {members.map((m) => {
-                  const text = customTexts[m.id] ?? ''
-                  return (
-                    <li key={m.id} className="custom-row">
-                      <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
-                      <span className="grow">{m.displayName}</span>
-                      {!(Number(text) > 0) && customLeft > 0 && (
-                        <button
-                          type="button"
-                          className="chip-button"
-                          onClick={() =>
-                            setCustomTexts({ ...customTexts, [m.id]: String(customLeft) })
-                          }
-                        >
-                          填入剩下的
-                        </button>
-                      )}
-                      <label className="payer-amount">
-                        <span>{currencySymbol(currency)}</span>
-                        <input
-                          inputMode="decimal"
-                          value={text}
-                          placeholder="0"
-                          aria-label={`${m.displayName} 的金額`}
-                          onChange={(e) =>
-                            setCustomTexts({
-                              ...customTexts,
-                              [m.id]: sanitizeAmount(e.target.value),
-                            })
-                          }
-                        />
-                      </label>
-                    </li>
-                  )
-                })}
-              </ul>
-              {original > 0 && (
-                <p className={`payer-status ${customLeft === 0 ? 'ok' : 'short'}`}>
-                  {customLeft === 0 && <Icon name="check" size={16} />}
-                  {customLeft === 0
-                    ? `加起來 ${money(original, currency)}，跟總金額一樣`
-                    : `${customLeft > 0 ? '還差' : '多了'} ${money(Math.abs(customLeft), currency)}，加起來要等於總金額 ${money(original, currency)}`}
-                </p>
-              )}
-              <p className="hint">沒填金額的人不分攤。</p>
-            </>
-          )}
-          {splitMode === 'items' && (
-            <>
-              <ul className="split-list">
-                {members.map((m) => {
-                  const checked = participants.includes(m.id)
-                  const p = itemSplit?.ok ? itemSplit.people[m.id] : undefined
-                  // 組成取整數時，差額用總額減掉前兩項，加起來才會跟右邊一樣
-                  const whole = WHOLE_CURRENCIES.has(currency)
-                  const r = (n: number) => (whole ? Math.round(n) : n)
-                  const shownDiff = p
-                    ? round2(
-                        r(foreign ? p.total : (splits[m.id] ?? p.total)) - r(p.own) - r(p.shared),
-                      )
-                    : 0
-                  const parts = p
-                    ? [
-                        p.own > 0 && `個人 ${shownMoney(p.own, currency)}`,
-                        p.shared > 0 && `大家分 ${shownMoney(p.shared, currency)}`,
-                        Math.abs(p.diff) >= 0.005 && `差額 ${originalMoney(shownDiff, currency)}`,
-                      ].filter(Boolean)
-                    : []
-                  return (
-                    <li key={m.id}>
-                      <label className={`split-row ${checked || p ? 'checked' : ''}`}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          aria-label={`${m.displayName} 一起分大家分的品項`}
-                          onChange={() => toggle(m.id)}
-                        />
-                        <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
-                        <span className="grow">
-                          {m.displayName}
-                          {parts.length > 0 && (
-                            <span className="hint block">{parts.join('・')}</span>
-                          )}
-                        </span>
-                        <span className="amount split-amount">
-                          {splits[m.id] !== undefined && formatMoney(splits[m.id], group.currency)}
-                          {p && foreign && (
-                            <span className="hint block">{shownMoney(p.total, currency)}</span>
-                          )}
-                        </span>
-                      </label>
-                    </li>
-                  )
-                })}
-              </ul>
-              <p className="hint">
-                勾選的人一起分「大家分」的品項；金額是品項算出來的，不能直接改。
-              </p>
-            </>
-          )}
         </div>
-
-        <div className="field">
-          <span className="field-row">
-            品項
-            <span className="hint">
-              {splitMode === 'items'
-                ? '點品項選要分給誰'
-                : items.length > 0
-                  ? `${items.length} 項・加總 ${money(itemsTotal(items), currency)}`
-                  : '選填'}
-            </span>
-          </span>
-          <ItemList
-            items={items}
-            diff={diff}
-            diffNote={itemsFromReceipt ? '稅、折扣或服務費' : '沒有列出來的部分・總金額 − 品項加總'}
-            diffMode={diffMode}
-            onDiffMode={setDiffChoice}
-            assign={splitMode === 'items'}
-            members={members}
-            me={me}
-            currency={currency}
-            scanned={scanned.items}
-            onEdit={setEditing}
-            onAdd={() => setEditing('new')}
-          />
-          {itemProblem && <p className="payer-status short">{itemProblem}</p>}
-          {splitMode === 'items' && items.length > 0 && original > 0 && !itemProblem && (
-            <p className="payer-status ok">
-              <Icon name="check" size={16} />
-              加起來 {money(original, currency)}，跟總金額一樣
-            </p>
-          )}
-          {splitMode !== 'items' && items.length === 0 && (
-            <p className="hint">
-              列出買了什麼；分攤方式選「依品項分攤」可以把個人物品分給特定的人。
-            </p>
-          )}
-        </div>
-
-        <label className="field">
-          <span>日期</span>
-          <input
-            className="input"
-            type="datetime-local"
-            value={occurredAt}
-            onChange={(e) => setOccurredAt(e.target.value)}
-          />
-        </label>
-
-        <label className="field">
-          <span>備註</span>
-          <textarea
-            className="input"
-            rows={Math.min(10, Math.max(3, note.split('\n').length + 1))}
-            maxLength={500}
-            placeholder="選填，例如：含 10% 服務費"
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </label>
       </fieldset>
 
       {expense && <RefundSection group={group} expense={expense} members={members} me={me} />}
 
       {!readOnly && (
-        <>
+        <div className="expense-actions">
           <button className="button primary" disabled={!canSave} onClick={save}>
             儲存
+          </button>
+          <button className="button secondary desktop-only" onClick={() => navigate(-1)}>
+            取消
           </button>
           {expense && (
             <button className="button danger" onClick={remove}>
               刪除這筆帳款
             </button>
           )}
-        </>
+        </div>
+      )}
+      {deleted && (
+        <div className="undo-toast" role="status">
+          <span className="grow ellipsis">已刪除 {deleted.item.name}</span>
+          <button type="button" onClick={undoDelete}>
+            復原
+          </button>
+        </div>
       )}
       {editing !== null && (
         <ItemSheet
@@ -851,8 +898,7 @@ function ExpenseForm({
           sharedCount={ordered.length}
           onClose={() => setEditing(null)}
           onDelete={() => {
-            setItems(items.filter((_, i) => i !== editing))
-            setScanned((s) => ({ ...s, items: false }))
+            if (typeof editing === 'number') removeItem(editing)
             setEditing(null)
           }}
           onSave={(item) => {

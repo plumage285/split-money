@@ -100,6 +100,7 @@ export function ItemList({
   currency,
   scanned,
   onEdit,
+  onDelete,
   onAdd,
 }: {
   items: ExpenseItem[]
@@ -114,6 +115,8 @@ export function ItemList({
   currency: string
   scanned: boolean
   onEdit: (index: number) => void
+  /** 電腦版每一列旁邊的刪除按鈕；手機版點進去才能刪 */
+  onDelete: (index: number) => void
   onAdd: () => void
 }) {
   const name = (id: string) =>
@@ -125,7 +128,7 @@ export function ItemList({
           {items.map((item, i) => {
             const people = item.people?.filter((id) => members.some((m) => m.id === id)) ?? []
             return (
-              <li key={i}>
+              <li key={i} className="item-line">
                 <button type="button" className="item-row" onClick={() => onEdit(i)}>
                   <span className="grow item-name">
                     {item.name}
@@ -155,6 +158,15 @@ export function ItemList({
                   <span className="amount">{originalMoney(item.amount, currency)}</span>
                   {!assign && <Icon name="chev" size={16} className="muted" />}
                 </button>
+                <button
+                  type="button"
+                  className="item-delete desktop-only"
+                  aria-label={`刪除 ${item.name}`}
+                  title="刪除品項"
+                  onClick={() => onDelete(i)}
+                >
+                  <Icon name="trash" size={18} />
+                </button>
               </li>
             )
           })}
@@ -180,6 +192,9 @@ export function ItemList({
             </li>
           )}
         </ul>
+      )}
+      {items.length > 0 && diff !== 0 && (
+        <p className="hint item-diff-note">差額＝總金額－品項加總，自動計算，不能修改</p>
       )}
       {items.length < MAX_ITEMS && (
         <button type="button" className="add-link" onClick={onAdd}>
@@ -330,7 +345,11 @@ export function ItemSheet({
               取消
             </button>
           ) : (
-            <button type="button" className="link-button danger-link" onClick={onDelete}>
+            <button
+              type="button"
+              className="link-button danger-link mobile-only"
+              onClick={onDelete}
+            >
               刪除品項
             </button>
           )}

@@ -3760,3 +3760,159 @@ textarea.input {
     border-radius: 22px;
   }
 }
+
+/* ---------- 新增帳款的排版（SPEC 5.6.4） ---------- */
+
+/* 手機版：照原本的順序，品項在分攤的人和日期中間 */
+.expense-main {
+  display: contents;
+}
+
+.expense-grid {
+  display: flex;
+  flex-direction: column;
+}
+
+.expense-side {
+  order: 1;
+}
+
+.expense-late {
+  order: 2;
+}
+
+.item-line {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.item-line .item-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.item-delete {
+  width: 36px;
+  height: 36px;
+  margin-right: -8px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--negative);
+  cursor: pointer;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+.item-delete:hover {
+  background: #faece8;
+}
+
+.item-diff-note {
+  margin: 8px 4px 0;
+}
+
+.undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--tab-height) + env(safe-area-inset-bottom) + 16px);
+  z-index: 90;
+  transform: translateX(-50%);
+  width: min(420px, calc(100vw - 32px));
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 8px 12px 18px;
+  border-radius: 14px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 0.9375rem;
+  box-shadow: 0 10px 28px rgb(35 48 58 / 25%);
+}
+
+.undo-toast button {
+  height: 34px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: #ffd98a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (min-width: 1024px) {
+  /* 電腦版：置中，不再靠左 */
+  .expense-form {
+    max-width: 640px;
+    margin: 0 auto;
+  }
+
+  .item-delete.desktop-only {
+    display: inline-flex !important;
+  }
+
+  .expense-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-top: 8px;
+  }
+
+  .expense-actions .button {
+    width: auto;
+    min-height: 44px;
+    margin: 0;
+    padding: 0 24px;
+    font-size: 0.9375rem;
+  }
+
+  .expense-actions .button.danger {
+    margin-left: auto;
+  }
+
+  .expense-form .category-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .undo-toast {
+    bottom: 28px;
+  }
+}
+
+/* 夠寬時分兩欄：左邊填資料和分攤的人，右邊只放品項 */
+@media (min-width: 1280px) {
+  .expense-form {
+    max-width: 1040px;
+  }
+
+  .expense-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 440px;
+    column-gap: 32px;
+    align-items: start;
+  }
+
+  .expense-main {
+    display: block;
+  }
+
+  .expense-side {
+    position: sticky;
+    top: 24px;
+    margin-top: 0;
+  }
+
+  .expense-form > .refund-section,
+  .expense-actions {
+    max-width: calc(100% - 472px);
+  }
+
+  .expense-actions .button.danger {
+    margin-left: auto;
+  }
+}
