@@ -750,6 +750,8 @@ exchange_rates
 **伺服器（Edge Function `scan-receipt`）**
 - 只收已登入使用者的請求。照片用 base64 放在 JSON 裡送出，超過 1.5MB 直接拒絕。
 - 模型用 **Gemini Flash-Lite**：免費額度比 Flash 多很多，只讀總額和店名也夠準。測試常讀錯的話，再換 Flash。
+  - 主要模型：`gemini-flash-lite-latest`（目前是 3.5 Flash-Lite），設定 `GEMINI_MODEL` 可以換。
+  - 備用模型：`gemini-3.1-flash-lite`，設定 `GEMINI_FALLBACK_MODEL` 可以換，設成空字串就關掉。上一代 Flash-Lite 一樣能讀圖片和回固定格式的 JSON，免費額度跟主要模型分開算，Google 忙碌時通常不會兩個模型一起忙。Google 預計最早 2027-05-07 停用，到時候換成新的備用模型。
 - 請模型只回 JSON：`{ total, currency, merchant, items }`。
   - 讀不到就回 null，伺服器不猜。
   - merchant 最多 30 字，去掉分店以外多餘的字。
@@ -759,7 +761,9 @@ exchange_rates
   - 次數記在資料庫一張小表（person_id、日期、次數），只有 Edge Function 能寫。
   - 送出前先扣次數。不是使用者造成的失敗（Gemini 忙碌、額度用完、服務錯誤）退回這次；讀不到總金額或不像收據時不退回，避免同一張照片一直重試。
   - 扣次數時同時產生一張只用一次的票（存在只有函式能讀寫的表），Edge Function 退回時要帶這張票，只能退回剛剛扣的那一次。票不會傳給前端，所以使用者沒辦法自己退回成功的掃描。
-- Gemini 回 503、500 或 504，或連線失敗時，等 1 秒、2 秒各重試一次，最多試 3 次；都失敗時 503 回 `busy`，其他回 `service_failed`。
+- Gemini 回 503、500 或 504，或連線失敗時，等 1 秒重試一次；還是失敗，或主要模型回 429、其他錯誤，就改用備用模型，一樣可以重試一次。照片讀不到時不換模型。
+  - 都失敗時：有一個是 503 就回 `busy`；其次回額度的錯誤碼；其他回 `service_failed`。
+  - 最多呼叫 4 次 Gemini，等待時間最多多 2 秒。
 - Gemini 回 429 時，分成每分鐘上限和每天上限兩種，各自回不同的錯誤碼給前端。
 - 設定存在資料庫的 `app_settings`：`receipt_items`（讀取明細，預設開）、`receipt_daily_limit`（每人每天次數，預設 50）。只有 admin 能改；Edge Function 在扣次數時一起讀出來，改了馬上生效，不用重新部署。
 - API 金鑰：

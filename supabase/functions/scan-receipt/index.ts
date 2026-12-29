@@ -7,10 +7,12 @@ const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!
 const ANON_KEY = Deno.env.get('SUPABASE_ANON_KEY') ?? readPublishableKey()
 const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY')
 const MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-flash-lite-latest'
+/** 主要模型失敗時改用的備用模型（SPEC 11.1）；設成空字串可以關掉 */
+const FALLBACK_MODEL = Deno.env.get('GEMINI_FALLBACK_MODEL') ?? 'gemini-3.1-flash-lite'
 /** base64 字串的上限，約等於 1.5MB 的照片 */
 const MAX_IMAGE_CHARS = 2_000_000
-/** Gemini 暫時失敗時重試前等多久 */
-const RETRY_DELAYS = [1000, 2000]
+/** Gemini 暫時失敗時，同一個模型重試前等多久 */
+const RETRY_DELAYS = [1000]
 const RETRY_STATUS = [500, 503, 504]
 
 function readPublishableKey(): string {
@@ -92,14 +94,44 @@ interface GeminiResult {
   items?: GeminiItem[]
 }
 
+type GeminiError = 'busy' | 'quota_day' | 'quota_minute' | 'service_failed' | 'unreadable'
+
+/**
+ * 先用主要模型，暫時失敗時等 1 秒重試一次；還是失敗（忙碌、額度用完、服務錯誤）就改用備用模型，
+ * 一樣可以重試一次（SPEC 11.1）。照片讀不到不換模型。
+ */
 async function askGemini(
   image: string,
   mime: string,
   withItems: boolean,
-): Promise<GeminiResult | { error: string }> {
+): Promise<GeminiResult | { error: GeminiError }> {
+  const models = [MODEL, ...(FALLBACK_MODEL && FALLBACK_MODEL !== MODEL ? [FALLBACK_MODEL] : [])]
+  const errors: GeminiError[] = []
+  for (const model of models) {
+    const result = await askModel(model, image, mime, withItems)
+    if (!('error' in result) || result.error === 'unreadable') {
+      if (model !== MODEL) console.log('Gemini fallback used', model)
+      return result
+    }
+    errors.push(result.error)
+  }
+  // 都失敗時：有一個是忙碌就請使用者稍後再試；其次是額度；其他是服務錯誤
+  const error =
+    errors.find((e) => e === 'busy') ??
+    errors.find((e) => e === 'quota_day' || e === 'quota_minute') ??
+    'service_failed'
+  return { error }
+}
+
+async function askModel(
+  model: string,
+  image: string,
+  mime: string,
+  withItems: boolean,
+): Promise<GeminiResult | { error: GeminiError }> {
   const prompt = BASE_PROMPT + (withItems ? ITEMS_PROMPT : '') + NOT_RECEIPT
   const request = () =>
-    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY! },
       body: JSON.stringify({
@@ -116,36 +148,31 @@ async function askGemini(
         },
       }),
     })
-  // 503、500、504 或連線失敗通常是暫時的：等 1 秒、2 秒各重試一次（SPEC 11.1）
+  // 503、500、504 或連線失敗通常是暫時的
   let res: Response | null = null
   for (let attempt = 0; attempt < RETRY_DELAYS.length + 1; attempt++) {
     if (attempt > 0) await new Promise((r) => setTimeout(r, RETRY_DELAYS[attempt - 1]))
     try {
       res = await request()
     } catch (e) {
-      console.error('Gemini fetch failed', attempt + 1, String(e).slice(0, 200))
+      console.error('Gemini fetch failed', model, attempt + 1, String(e).slice(0, 200))
       res = null
       continue
     }
     if (!RETRY_STATUS.includes(res.status)) break
-    console.error(
-      'Gemini error',
-      res.status,
-      'attempt',
-      attempt + 1,
-      (await res.text()).slice(0, 300),
-    )
+    console.error('Gemini error', model, res.status, attempt + 1, (await res.text()).slice(0, 300))
   }
   if (!res) return { error: 'service_failed' }
   if (RETRY_STATUS.includes(res.status))
     return { error: res.status === 503 ? 'busy' : 'service_failed' }
   if (res.status === 429) {
     const text = await res.text()
+    console.error('Gemini quota', model, text.slice(0, 300))
     // 每天的額度和每分鐘的額度回不同的錯誤碼，前端顯示不同的訊息
     return { error: /PerDay/i.test(text) ? 'quota_day' : 'quota_minute' }
   }
   if (!res.ok) {
-    console.error('Gemini error', res.status, (await res.text()).slice(0, 500))
+    console.error('Gemini error', model, res.status, (await res.text()).slice(0, 500))
     return { error: 'service_failed' }
   }
   const data = await res.json()

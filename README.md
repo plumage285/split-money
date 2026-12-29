@@ -144,13 +144,14 @@ update public.profiles set is_admin = true where display_name = '<你的名稱>'
 
 ### Supabase 函式 secrets（不公開）
 
-| Secret                | 必填           | 用在           | 說明                                                                                         |
-| --------------------- | -------------- | -------------- | -------------------------------------------------------------------------------------------- |
-| `LINE_CHANNEL_ID`     | 是             | `line-auth`    | LINE Login 的 Channel ID                                                                     |
-| `LINE_CHANNEL_SECRET` | 是             | `line-auth`    | LINE Login 的 Channel secret                                                                 |
-| `LINE_REDIRECT_URIS`  | 否             | `line-auth`    | 允許的登入回呼網址，用逗號分隔。預設是正式網域和 `http://localhost:5173` 的 `/auth/callback` |
-| `GEMINI_API_KEY`      | 用收據辨識才要 | `scan-receipt` | Gemini API 金鑰                                                                              |
-| `GEMINI_MODEL`        | 否             | `scan-receipt` | 要用的 Gemini 模型，預設 `gemini-flash-lite-latest`                                          |
+| Secret                  | 必填           | 用在           | 說明                                                                                         |
+| ----------------------- | -------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `LINE_CHANNEL_ID`       | 是             | `line-auth`    | LINE Login 的 Channel ID                                                                     |
+| `LINE_CHANNEL_SECRET`   | 是             | `line-auth`    | LINE Login 的 Channel secret                                                                 |
+| `LINE_REDIRECT_URIS`    | 否             | `line-auth`    | 允許的登入回呼網址，用逗號分隔。預設是正式網域和 `http://localhost:5173` 的 `/auth/callback` |
+| `GEMINI_API_KEY`        | 用收據辨識才要 | `scan-receipt` | Gemini API 金鑰                                                                              |
+| `GEMINI_MODEL`          | 否             | `scan-receipt` | 要用的 Gemini 模型，預設 `gemini-flash-lite-latest`                                          |
+| `GEMINI_FALLBACK_MODEL` | 否             | `scan-receipt` | 主要模型失敗時改用的模型，預設 `gemini-3.1-flash-lite`；設成空字串就不用備用模型             |
 
 `SUPABASE_URL`、`SUPABASE_ANON_KEY`、`SUPABASE_SERVICE_ROLE_KEY` 等由 Supabase 自動提供，不用設定。
 
