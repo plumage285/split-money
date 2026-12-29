@@ -123,7 +123,7 @@ export default function GroupSettingsPage() {
           disabled={notSynced || inviteNotSynced}
           onClick={share}
         >
-          <Icon name="share" size={18} stroke={2} />
+          <Icon name="share" size={18} />
           {copied ? '已複製' : '分享'}
         </button>
       </div>
@@ -142,11 +142,11 @@ export default function GroupSettingsPage() {
 
       <h2 className="section-title">群組外觀</h2>
       <Link className="card link-card" to={`/groups/${group.id}/settings/appearance`}>
-        <Icon name="palette" size={20} stroke={1.7} />
+        <Icon name="palette" size={20} />
         <span className="grow">顏色與背景圖案</span>
         <span className="hint">{groupPattern(group.pattern).label}</span>
         <span className="swatch-dot" style={{ background: groupColor(group.color).base }} />
-        <Icon name="chev" size={18} stroke={2} className="muted" />
+        <Icon name="chev" size={18} className="muted" />
       </Link>
 
       <div className="card">
@@ -214,7 +214,7 @@ export default function GroupSettingsPage() {
             </>
           ) : (
             <button className="button secondary" onClick={() => setAdding(true)}>
-              <Icon name="plus" size={18} stroke={2} />
+              <Icon name="plus" size={18} />
               新增成員
             </button>
           ))}

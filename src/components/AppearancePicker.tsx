@@ -51,11 +51,7 @@ export default function AppearancePicker({
               className={`pattern-option ${pattern === p.key ? 'selected' : ''}`}
               onClick={() => onChange(color, p.key)}
             >
-              {p.icon ? (
-                <Icon name={p.icon} size={24} stroke={1.5} />
-              ) : (
-                <span className="pattern-none" />
-              )}
+              {p.icon ? <Icon name={p.icon} size={24} /> : <span className="pattern-none" />}
               {p.label}
             </button>
           ))}

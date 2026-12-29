@@ -135,7 +135,7 @@ export default function JoinPage() {
                   aria-hidden="true"
                   style={{ width: 36, height: 36 }}
                 >
-                  <Icon name="plus" size={18} stroke={2} />
+                  <Icon name="plus" size={18} />
                 </span>
                 <span className="grow">
                   {virtualMembers.length > 0 ? '名單上沒有我，以新成員加入' : '加入群組'}

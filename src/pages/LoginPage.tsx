@@ -33,7 +33,7 @@ function Feature({
   return (
     <li className="feature">
       <span className={`feature-icon ${tone}`}>
-        <Icon name={icon} size={20} stroke={1.6} />
+        <Icon name={icon} size={20} />
       </span>
       <span>
         <strong>{title}</strong>
@@ -194,7 +194,7 @@ export function LineLogin() {
           <Feature icon="family" tone="green" title="家人一起算">
             同一家人合併結算，對外只要一個人付款或收款。
           </Feature>
-          <Feature icon="plane" tone="blue" title="外幣也能記">
+          <Feature icon="foreign" tone="blue" title="外幣也能記">
             日圓、美金都可以，自動帶入當天匯率換算成台幣。
           </Feature>
           <Feature icon="check" tone="yellow" title="分帳很簡單">

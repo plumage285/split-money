@@ -255,7 +255,7 @@ function AddMember({
                   aria-hidden="true"
                   style={{ width: 32, height: 32 }}
                 >
-                  <Icon name="plus" size={16} stroke={2} />
+                  <Icon name="plus" size={16} />
                 </span>
                 <span className="grow">新增虛擬成員「{trimmed}」</span>
               </button>

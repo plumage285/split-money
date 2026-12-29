@@ -109,8 +109,12 @@ function SignedInApp({ userId }: { userId: string }) {
       <nav className="tab-bar">
         {tabs.map((tab) => (
           <NavLink key={tab.to} to={tab.to} className="tab">
-            <Icon name={tab.icon} />
-            <span>{tab.label}</span>
+            {({ isActive }) => (
+              <>
+                <Icon name={tab.icon} fill={isActive} />
+                <span>{tab.label}</span>
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -129,8 +133,12 @@ function Sidebar() {
       <nav className="side-nav">
         {sideTabs.map((tab) => (
           <NavLink key={tab.to} to={tab.to} className="side-link" end={tab.to !== '/groups'}>
-            <Icon name={tab.icon} size={20} />
-            {tab.label}
+            {({ isActive }) => (
+              <>
+                <Icon name={tab.icon} size={20} fill={isActive} />
+                {tab.label}
+              </>
+            )}
           </NavLink>
         ))}
       </nav>
@@ -138,7 +146,7 @@ function Sidebar() {
         <div className="side-groups-head">
           <span>我的群組</span>
           <Link className="side-add" to="/groups/new" aria-label="建立群組">
-            <Icon name="plus" size={16} stroke={2.2} />
+            <Icon name="plus" size={16} />
           </Link>
         </div>
         {active.map((g) => {

@@ -58,7 +58,7 @@ export function SplitModeMenu({
         onClick={() => setOpen(!open)}
       >
         {label}
-        <Icon name="chevd" size={14} stroke={2} />
+        <Icon name="chevd" size={14} />
       </button>
       {open && (
         <div role="menu" className="view-menu-list">
@@ -78,7 +78,7 @@ export function SplitModeMenu({
                 <span className="view-menu-label">{o.label}</span>
                 <span className="hint block">{o.hint}</span>
               </span>
-              {o.key === value && <Icon name="check" size={18} stroke={2.2} />}
+              {o.key === value && <Icon name="check" size={18} />}
             </button>
           ))}
         </div>
@@ -153,7 +153,7 @@ export function ItemList({
                       <span className="item-who">大家分</span>
                     ))}
                   <span className="amount">{originalMoney(item.amount, currency)}</span>
-                  {!assign && <Icon name="chev" size={16} stroke={2} className="muted" />}
+                  {!assign && <Icon name="chev" size={16} className="muted" />}
                 </button>
               </li>
             )
@@ -183,7 +183,7 @@ export function ItemList({
       )}
       {items.length < MAX_ITEMS && (
         <button type="button" className="add-link" onClick={onAdd}>
-          <Icon name="plus" size={18} stroke={2} />
+          <Icon name="plus" size={18} />
           新增品項
         </button>
       )}

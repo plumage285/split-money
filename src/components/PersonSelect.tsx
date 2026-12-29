@@ -24,7 +24,7 @@ export default function PersonSelect({
       <span className="person-select">
         <Avatar name={current?.displayName ?? '?'} url={current?.avatarUrl} size={32} />
         <span className="grow">{current ? name(current) : '請選擇'}</span>
-        <Icon name="chevd" size={18} stroke={2} className="muted" />
+        <Icon name="chevd" size={18} className="muted" />
         <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
           {members.map((m) => (
             <option key={m.id} value={m.id}>

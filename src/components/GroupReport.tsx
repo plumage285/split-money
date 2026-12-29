@@ -203,7 +203,7 @@ export default function GroupReport({
               disabled={!canRight}
               onClick={() => scrollColumn(1)}
             >
-              <Icon name="chev" size={20} stroke={2} />
+              <Icon name="chev" size={20} />
             </button>
           </span>
         )}
@@ -221,7 +221,7 @@ export default function GroupReport({
           disabled={exporting}
           onClick={onExport}
         >
-          <Icon name="download" size={18} stroke={1.8} />
+          <Icon name="download" size={18} />
           匯出
         </button>
       </div>
@@ -237,7 +237,7 @@ export default function GroupReport({
           </button>
         ))}
         <label className="report-chip search">
-          <Icon name="search" size={16} stroke={2} />
+          <Icon name="search" size={16} />
           <input placeholder="搜尋項目" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       </div>
@@ -363,7 +363,7 @@ export default function GroupReport({
         <p className="hint">篩選中：合計只加總看得到的列，清除篩選才會檢核。</p>
       ) : mismatch === 0 ? (
         <div className="report-check ok">
-          <Icon name="check" size={16} stroke={2.4} />
+          <Icon name="check" size={16} />
           <span>
             檢核通過：代墊合計 {formatMoney(report.totals.total, currency)} ＝ 分攤合計{' '}
             {formatMoney(report.totals.total, currency)}，所有人淨額加起來是 0

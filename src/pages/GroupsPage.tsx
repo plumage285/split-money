@@ -21,7 +21,7 @@ export default function GroupsPage() {
         <h1 className="grow">群組</h1>
         <SyncBadge />
         <Link className="round-button desktop-only" to="/groups/new" aria-label="建立群組">
-          <Icon name="plus" stroke={2} />
+          <Icon name="plus" />
         </Link>
       </header>
 
@@ -35,7 +35,7 @@ export default function GroupsPage() {
         <>
           <button className="section-toggle" onClick={() => setShowArchived(!showArchived)}>
             已封存（{archived.length}）
-            <Icon name="chevd" size={16} stroke={2} />
+            <Icon name="chevd" size={16} />
           </button>
           {showArchived && <GroupCards groups={archived} />}
         </>
@@ -43,7 +43,7 @@ export default function GroupsPage() {
 
       {/* 手機上跟群組頁的新增帳款一樣放在右下角 */}
       <Link className="fab mobile-only" to="/groups/new" aria-label="建立群組">
-        <Icon name="plus" size={26} stroke={2.2} />
+        <Icon name="plus" size={26} />
       </Link>
     </section>
   )

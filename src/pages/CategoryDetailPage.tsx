@@ -121,12 +121,7 @@ export default function CategoryDetailPage() {
               )
             }
           >
-            <Icon
-              name={c.icon}
-              size={16}
-              stroke={1.8}
-              style={active ? undefined : { color: c.color }}
-            />
+            <Icon name={c.icon} size={16} style={active ? undefined : { color: c.color }} />
             {c.label}
             <span className="category-chip-pct">{t.pct}%</span>
           </button>
@@ -173,7 +168,7 @@ export default function CategoryDetailPage() {
                 background: `color-mix(in srgb, ${meta.color} 15%, white)`,
               }}
             >
-              <Icon name={meta.icon} size={24} stroke={1.8} />
+              <Icon name={meta.icon} size={24} />
             </span>
             <div className="category-summary-text">
               <span className="hint">
@@ -218,7 +213,7 @@ export default function CategoryDetailPage() {
               {mineOnly ? '你有分攤的帳款' : '帳款'} {items.length} 筆
             </h2>
             <label className="category-sort">
-              <Icon name="sort" size={16} stroke={1.8} />
+              <Icon name="sort" size={16} />
               <select
                 value={sort}
                 onChange={(e) =>
@@ -232,7 +227,7 @@ export default function CategoryDetailPage() {
                   </option>
                 ))}
               </select>
-              <Icon name="chevd" size={14} stroke={2} />
+              <Icon name="chevd" size={14} />
             </label>
           </div>
           <ul className="card category-list">
@@ -253,7 +248,7 @@ export default function CategoryDetailPage() {
                           : ''}
                     </span>
                   </span>
-                  <Icon name="chev" size={16} stroke={2} className="muted" />
+                  <Icon name="chev" size={16} className="muted" />
                 </Link>
               </li>
             ))}

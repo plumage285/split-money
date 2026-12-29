@@ -27,7 +27,7 @@ export default function FriendsPage() {
                   {!f.userId && <span className="tag">虛擬</span>}
                   <span className="hint block">{f.commonGroupCount} 個共同群組</span>
                 </span>
-                <Icon name="chev" size={18} stroke={2} className="muted" />
+                <Icon name="chev" size={18} className="muted" />
               </Link>
             </li>
           ))}

@@ -114,7 +114,7 @@ export default function AdminPage() {
       </div>
       {tab !== 'settings' && (
         <label className="admin-search">
-          <Icon name="search" size={18} stroke={2} />
+          <Icon name="search" size={18} />
           <input placeholder="搜尋名稱" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
       )}
@@ -249,7 +249,7 @@ function SettingsTab({ online }: { online: boolean }) {
       {error && <p className="notice error">{error}</p>}
       {saved && !error && (
         <p className="admin-settings-saved" role="status">
-          <Icon name="check" size={16} stroke={2.2} />
+          <Icon name="check" size={16} />
           {saved}
         </p>
       )}
@@ -296,7 +296,7 @@ function FamilyList({ data, query }: { data: AdminOverview; query: string }) {
                   </span>
                 </span>
                 <span className="hint">{f.members.length} 人</span>
-                <Icon name="chev" size={18} stroke={2} className="muted" />
+                <Icon name="chev" size={18} className="muted" />
               </Link>
             </li>
           ))}
@@ -782,7 +782,7 @@ function AddMember({
                   aria-hidden="true"
                   style={{ width: 32, height: 32 }}
                 >
-                  <Icon name="plus" size={16} stroke={2} />
+                  <Icon name="plus" size={16} />
                 </span>
                 <span className="grow">新增虛擬成員「{trimmed}」</span>
               </button>

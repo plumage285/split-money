@@ -131,7 +131,7 @@ function RefundForm({
             background: `color-mix(in srgb, ${category.color} 13%, white)`,
           }}
         >
-          <Icon name={category.icon} size={20} stroke={1.7} />
+          <Icon name={category.icon} size={20} />
         </span>
         <span className="grow">
           <strong>{expense.title}</strong>

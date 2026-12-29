@@ -388,7 +388,7 @@ function ExpenseForm({
                 disabled={!online || Boolean(scanning)}
                 onClick={() => photoInput.current?.click()}
               >
-                <Icon name="camera" size={16} stroke={2} />
+                <Icon name="camera" size={16} />
                 掃描收據
               </button>
             )}
@@ -438,14 +438,13 @@ function ExpenseForm({
                 scanNote.kind === 'ok' ? 'check' : scanNote.kind === 'info' ? 'refresh' : 'alert'
               }
               size={18}
-              stroke={2}
             />
             <span>
               {scanNote.text}
               {scanNote.sub && <small>{scanNote.sub}</small>}
             </span>
             <button type="button" aria-label="關閉" onClick={() => setScanNote(null)}>
-              <Icon name="close" size={16} stroke={2} />
+              <Icon name="close" size={16} />
             </button>
           </div>
         )}
@@ -515,7 +514,7 @@ function ExpenseForm({
                 className={`category-option ${category === c.key ? 'selected' : ''}`}
                 onClick={() => setCategory(c.key)}
               >
-                <Icon name={c.icon} size={20} stroke={1.7} />
+                <Icon name={c.icon} size={20} />
                 {c.label}
               </button>
             ))}
@@ -554,7 +553,7 @@ function ExpenseForm({
                       aria-label="移除付款人"
                       onClick={() => removePayer(i)}
                     >
-                      <Icon name="close" size={18} stroke={2} />
+                      <Icon name="close" size={18} />
                     </button>
                     {showFill && (
                       <button
@@ -571,13 +570,13 @@ function ExpenseForm({
             </ul>
             {payerRows.length < memberIds.length && (
               <button type="button" className="add-link" onClick={addPayer}>
-                <Icon name="plus" size={18} stroke={2} />
+                <Icon name="plus" size={18} />
                 新增付款人
               </button>
             )}
             {original > 0 && (
               <p className={`payer-status ${payerDiff === 0 ? 'ok' : 'short'}`}>
-                {payerDiff === 0 && <Icon name="check" size={16} stroke={2.2} />}
+                {payerDiff === 0 && <Icon name="check" size={16} />}
                 {payerDiff === 0
                   ? `加起來 ${money(original, currency)}，跟總金額一樣`
                   : `${payerDiff > 0 ? '還差' : '多了'} ${money(Math.abs(payerDiff), currency)}，加起來要等於總金額 ${money(original, currency)}`}
@@ -595,7 +594,7 @@ function ExpenseForm({
             />
             {memberIds.length > 1 && (
               <button type="button" className="add-link" onClick={openMulti}>
-                <Icon name="plus" size={18} stroke={2} />
+                <Icon name="plus" size={18} />
                 還有其他付款人？
               </button>
             )}
@@ -690,7 +689,7 @@ function ExpenseForm({
               </ul>
               {original > 0 && (
                 <p className={`payer-status ${customLeft === 0 ? 'ok' : 'short'}`}>
-                  {customLeft === 0 && <Icon name="check" size={16} stroke={2.2} />}
+                  {customLeft === 0 && <Icon name="check" size={16} />}
                   {customLeft === 0
                     ? `加起來 ${money(original, currency)}，跟總金額一樣`
                     : `${customLeft > 0 ? '還差' : '多了'} ${money(Math.abs(customLeft), currency)}，加起來要等於總金額 ${money(original, currency)}`}
@@ -782,7 +781,7 @@ function ExpenseForm({
           {itemProblem && <p className="payer-status short">{itemProblem}</p>}
           {splitMode === 'items' && items.length > 0 && original > 0 && !itemProblem && (
             <p className="payer-status ok">
-              <Icon name="check" size={16} stroke={2.2} />
+              <Icon name="check" size={16} />
               加起來 {money(original, currency)}，跟總金額一樣
             </p>
           )}
@@ -901,7 +900,7 @@ function RefundSection({
             <li key={r.id}>
               <Link className="refund-row" to={`/groups/${group.id}/refunds/${r.id}`}>
                 <span className="refund-icon">
-                  <Icon name="undo" size={16} stroke={2} />
+                  <Icon name="refund" size={18} className="refund-mark" />
                 </span>
                 <span className="grow">
                   <strong>{name(r.receivedByPersonId)}</strong> 收到退款
@@ -979,7 +978,7 @@ function PersonPicker({
     <span className="person-select payer-person">
       <Avatar name={current?.displayName ?? '?'} url={current?.avatarUrl} size={32} />
       <span className="grow ellipsis">{current ? name(current) : '請選擇'}</span>
-      <Icon name="chevd" size={18} stroke={2} className="muted" />
+      <Icon name="chevd" size={18} className="muted" />
       <select value={value} aria-label={label} onChange={(e) => onChange(e.target.value)}>
         {members.map((m) => (
           <option key={m.id} value={m.id}>
@@ -1004,7 +1003,7 @@ function ScanOverlay({ preview, onCancel }: { preview: string; onCancel: () => v
       <div className="scan-card">
         <img src={preview} alt="" className="scan-thumb" />
         <p className="scan-reading">
-          <span className="scan-spinner" aria-hidden="true" />
+          <Icon name="loading" size={22} className="scan-spinner" />
           讀取收據中…
         </p>
         <p className="hint">照片讀完就丟掉，不會儲存</p>

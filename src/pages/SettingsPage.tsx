@@ -72,7 +72,7 @@ export default function SettingsPage() {
           >
             <Avatar name={me.displayName} url={me.avatarUrl} size={88} />
             <span className="avatar-edit">
-              <Icon name="camera" size={18} stroke={1.8} />
+              <Icon name="camera" size={18} />
             </span>
           </button>
           <input
@@ -115,28 +115,28 @@ export default function SettingsPage() {
         <li>
           <Link className="list-item" to="/settings/family">
             <span className="tint green">
-              <Icon name="family" size={20} stroke={1.6} />
+              <Icon name="family" size={20} />
             </span>
             <span className="grow">家庭</span>
-            <Icon name="chev" size={18} stroke={2} className="muted" />
+            <Icon name="chev" size={18} className="muted" />
           </Link>
         </li>
         {isAdmin && (
           <li>
             <Link className="list-item" to="/settings/admin">
               <span className="tint blue">
-                <Icon name="shield" size={20} stroke={1.6} />
+                <Icon name="shield" size={20} />
               </span>
               <span className="grow">管理後台</span>
               <span className="tag admin">管理員</span>
-              <Icon name="chev" size={18} stroke={2} className="muted" />
+              <Icon name="chev" size={18} className="muted" />
             </Link>
           </li>
         )}
         <li>
           <button className="list-item" onClick={signOut}>
             <span className="tint orange">
-              <Icon name="logout" size={20} stroke={1.6} />
+              <Icon name="logout" size={20} />
             </span>
             <span className="grow">登出</span>
           </button>

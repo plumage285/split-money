@@ -209,11 +209,11 @@ export function CategoryBreakdown({
               <li key={r.key}>
                 <Link className="legend-link" to={detailPath(r.key)}>
                   <span className="legend-swatch" style={{ background: r.color }} />
-                  <Icon name={r.icon} size={18} stroke={1.7} className="muted" />
+                  <Icon name={r.icon} size={18} className="muted" />
                   <span className="grow">{r.label}</span>
                   <span className="hint legend-pct">{pcts[i]}%</span>
                   <span className="amount legend-amount">{formatMoney(r.value, currency)}</span>
-                  <Icon name="chev" size={16} stroke={2} className="legend-chev" />
+                  <Icon name="chev" size={16} className="legend-chev" />
                 </Link>
               </li>
             ))}

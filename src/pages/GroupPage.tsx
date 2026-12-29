@@ -158,7 +158,7 @@ export default function GroupPage() {
       )}
       {(!settled || familyDebts > 0) && (
         <Link className="button secondary" to={`/groups/${group.id}/settlements`}>
-          查看所有人的結算 <Icon name="chev" size={16} stroke={2} />
+          查看所有人的結算 <Icon name="chev" size={16} />
         </Link>
       )}
       {settled && hasRecords && !archived && (
@@ -198,17 +198,17 @@ export default function GroupPage() {
             disabled={exporting}
             onClick={exportExcel}
           >
-            <Icon name="download" size={18} stroke={1.8} />
+            <Icon name="download" size={18} />
             {exporting ? '匯出中…' : '匯出 Excel'}
           </button>
         )}
         <Link className="button small outline desktop-only" to={`/groups/${group.id}/settings`}>
-          <Icon name="users" size={18} stroke={1.8} />
+          <Icon name="users" size={18} />
           成員與設定
         </Link>
         {!archived && (
           <Link className="button small dark desktop-only" to={`/groups/${group.id}/expenses/new`}>
-            <Icon name="plus" size={18} stroke={2.2} />
+            <Icon name="plus" size={18} />
             新增帳款
           </Link>
         )}
@@ -352,7 +352,7 @@ export default function GroupPage() {
           to={`/groups/${group.id}/expenses/new`}
           aria-label="新增帳款"
         >
-          <Icon name="plus" size={26} stroke={2.2} />
+          <Icon name="plus" size={26} />
         </Link>
       )}
     </section>
@@ -435,7 +435,7 @@ function RecordViewMenu({
       >
         <Icon name="filter" size={16} />
         {current.label}
-        <Icon name="chevd" size={14} stroke={2} />
+        <Icon name="chevd" size={14} />
       </button>
       {open && (
         <div role="menu" className="view-menu-list">
@@ -455,7 +455,7 @@ function RecordViewMenu({
                 <span className="view-menu-label">{v.label}</span>
                 <span className="hint block">{v.hint}</span>
               </span>
-              {v.key === value && <Icon name="check" size={18} stroke={2.2} />}
+              {v.key === value && <Icon name="check" size={18} />}
             </button>
           ))}
         </div>
@@ -672,7 +672,7 @@ function ExpenseRecord({
             background: `color-mix(in srgb, ${categoryOf(e.category).color} 13%, white)`,
           }}
         >
-          <Icon name={categoryOf(e.category).icon} size={20} stroke={1.7} />
+          <Icon name={categoryOf(e.category).icon} size={20} />
         </span>
         <span className="record-main">
           <span className="record-title-row">
@@ -753,9 +753,7 @@ function RefundRecord({
   return (
     <li>
       <Link className="repayment-line" to={`/groups/${groupId}/refunds/${r.id}`}>
-        <span className="refund-icon small" aria-hidden="true">
-          <Icon name="undo" size={12} stroke={2.4} />
-        </span>
+        <Icon name="refund" size={18} className="refund-mark" />
         <span>
           店家退了 <strong className="amount">{formatMoney(r.amount, currency)}</strong> 給{' '}
           <strong>{to}</strong>
@@ -787,12 +785,7 @@ function RepaymentRecord({
   return (
     <li>
       <Link className="repayment-line" to={`/groups/${groupId}/repayments/${r.id}`}>
-        <svg className="coin" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.6" />
-          <text x="10" y="14" textAnchor="middle">
-            $
-          </text>
-        </svg>
+        <Icon name="repay" size={18} className="repay-mark" />
         <span>
           <strong>{from}</strong> 給了 <strong>{to}</strong>{' '}
           <strong className="amount">{formatMoney(r.amount, currency)}</strong>
