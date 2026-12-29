@@ -69,3 +69,9 @@ export function toLocalInput(iso: string) {
 export function fromLocalInput(value: string) {
   return new Date(value).toISOString()
 }
+
+const originalFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
+
+/** 原幣金額，最多兩位小數，例如「¥1,320」「$12.5」 */
+export const originalMoney = (n: number, currency: string) =>
+  `${currencySymbol(currency)}${originalFormat.format(n)}`

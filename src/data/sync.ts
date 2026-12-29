@@ -1,6 +1,7 @@
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import { refreshRates } from './rates'
+import type { ExpenseItem, SplitDetail } from '../domain/itemSplit'
 import {
   db,
   deleteGroupData,
@@ -65,6 +66,8 @@ interface ServerExpense {
   payer_person_id: string
   occurred_at: string
   note: string | null
+  items?: ExpenseItem[] | null
+  split_detail?: SplitDetail | null
   created_by: string | null
   created_at: string
   deleted_at: string | null
@@ -193,6 +196,8 @@ const toExpense = (e: ServerExpense): ExpenseRow => ({
   payerPersonId: e.payer_person_id,
   occurredAt: e.occurred_at,
   note: e.note,
+  items: e.items ?? null,
+  splitDetail: e.split_detail ?? null,
   createdBy: e.created_by,
   createdAt: e.created_at,
   deletedAt: e.deleted_at,

@@ -20,12 +20,24 @@ import { CATEGORIES } from '../lib/categories'
 import { groupPattern, groupStyle } from '../lib/groupTheme'
 import { GroupPatternMark } from '../components/Icon'
 import { CURRENCIES } from '../lib/currencies'
-import { notesWithItems, receiptErrorMessage, ReceiptScanError, scanReceipt } from '../lib/receipt'
+import { receiptErrorMessage, receiptItems, ReceiptScanError, scanReceipt } from '../lib/receipt'
+import { ItemList, ItemSheet, SplitModeMenu, type SplitMode } from '../components/ExpenseItems'
+import {
+  customRemaining,
+  itemsDiff,
+  itemsTotal,
+  sharesFromOriginal,
+  splitByItems,
+  type DiffMode,
+  type ExpenseItem,
+  type SplitDetail,
+} from '../domain/itemSplit'
 import {
   currencySymbol,
   formatDate,
   formatMoney,
   fromLocalInput,
+  originalMoney,
   toLocalInput,
 } from '../lib/format'
 
@@ -74,10 +86,29 @@ function ExpenseForm({
   )
   // 開啟多人付款時還沒填總金額：總金額跟著每人金額加總
   const [autoTotal, setAutoTotal] = useState(false)
-  // 預設全員均分（SPEC 5.6）
-  const [participants, setParticipants] = useState<string[]>(
-    expense ? Object.keys(expense.splits) : memberIds,
+  // 分攤方式（SPEC 5.6.3）：均分、每人自訂金額、依品項分攤
+  const detail = expense?.splitDetail ?? null
+  const [splitMode, setSplitMode] = useState<SplitMode>(detail?.mode ?? 'equal')
+  // 均分時是分攤的人；依品項分攤時是一起分「大家分」品項的人。預設全員（SPEC 5.6）
+  const [participants, setParticipants] = useState<string[]>(() =>
+    detail?.mode === 'items'
+      ? detail.shared
+      : expense && !detail
+        ? Object.keys(expense.splits)
+        : memberIds,
   )
+  const [customTexts, setCustomTexts] = useState<Record<string, string>>(() =>
+    detail?.mode === 'custom'
+      ? Object.fromEntries(Object.entries(detail.amounts).map(([id, n]) => [id, String(n)]))
+      : {},
+  )
+  const [items, setItems] = useState<ExpenseItem[]>(expense?.items ?? [])
+  // 差額怎麼分：沒選過時，有掃描收據預設依比例，自己列品項預設大家分
+  const [diffChoice, setDiffChoice] = useState<DiffMode | null>(
+    detail?.mode === 'items' ? detail.diff : null,
+  )
+  const [itemsFromReceipt, setItemsFromReceipt] = useState(false)
+  const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [occurredAt, setOccurredAt] = useState(() =>
     toLocalInput(expense?.occurredAt ?? new Date().toISOString()),
   )
@@ -90,13 +121,38 @@ function ExpenseForm({
     null,
   )
   const [scanNote, setScanNote] = useState<ScanNote | null>(null)
-  const [scanned, setScanned] = useState({ amount: false, title: false, note: false })
+  const [scanned, setScanned] = useState({ amount: false, title: false, items: false })
 
   const foreign = currency !== group.currency
   const suggestedRate = rateBetween(rates, currency, group.currency)
   const multi = payerRows !== null
   const payerSum = round2((payerRows ?? []).reduce((sum, r) => sum + (Number(r.text) || 0), 0))
-  const original = multi && autoTotal ? payerSum : Number(amountText)
+  const customAmounts = Object.fromEntries(
+    Object.entries(customTexts)
+      .map(([id, t]) => [id, Number(t)] as const)
+      .filter(([id, n]) => n > 0 && memberIds.includes(id)),
+  )
+  const customSum = round2(Object.values(customAmounts).reduce((a, b) => a + b, 0))
+  // 總金額沒填時：多人付款跟著付款人加總，有品項跟著品項加總，自訂金額跟著每人加總（SPEC 5.6.2、5.6.3）
+  const typed = Number(amountText)
+  const autoSource =
+    multi && autoTotal
+      ? 'payers'
+      : typed > 0
+        ? null
+        : items.length > 0
+          ? 'items'
+          : splitMode === 'custom' && customSum > 0
+            ? 'custom'
+            : null
+  const original =
+    autoSource === 'payers'
+      ? payerSum
+      : autoSource === 'items'
+        ? itemsTotal(items)
+        : autoSource === 'custom'
+          ? customSum
+          : typed
   const rate = foreign ? Number(rateText) : 1
   const validInput = original > 0 && original < 1e12 && rate > 0
   // 外幣換算成結算幣別，四捨五入到整數（SPEC 6.1）
@@ -124,7 +180,47 @@ function ExpenseForm({
 
   // 依加入群組的順序分攤，餘數優先給付款人（SPEC 6.2）
   const ordered = memberIds.filter((id) => participants.includes(id))
-  const splits = validAmount && ordered.length > 0 ? splitEvenly(amount, ordered, mainPayerId) : {}
+  const diffMode: DiffMode = diffChoice ?? (itemsFromReceipt ? 'proportional' : 'shared')
+  const diff = items.length > 0 && original > 0 ? itemsDiff(items, original) : 0
+  const itemSplit =
+    splitMode === 'items' ? splitByItems(items, original, ordered, diffMode, memberIds) : null
+  const customLeft = splitMode === 'custom' ? customRemaining(customAmounts, original) : 0
+  const splitsValid =
+    splitMode === 'equal'
+      ? ordered.length > 0
+      : splitMode === 'custom'
+        ? customSum > 0 && customLeft === 0
+        : Boolean(itemSplit?.ok)
+  const splits: Record<string, number> =
+    !validAmount || !splitsValid
+      ? {}
+      : splitMode === 'equal'
+        ? splitEvenly(amount, ordered, mainPayerId)
+        : splitMode === 'custom'
+          ? sharesFromOriginal(amount, customAmounts, memberIds)
+          : itemSplit?.ok
+            ? sharesFromOriginal(
+                amount,
+                Object.fromEntries(
+                  Object.entries(itemSplit.people).map(([id, p]) => [id, p.total]),
+                ),
+                memberIds,
+              )
+            : {}
+  const splitDetail: SplitDetail | null =
+    splitMode === 'custom'
+      ? { mode: 'custom', amounts: customAmounts }
+      : splitMode === 'items'
+        ? { mode: 'items', shared: ordered, diff: diffMode }
+        : null
+  const itemProblem =
+    splitMode !== 'items' || !itemSplit || itemSplit.ok
+      ? null
+      : itemSplit.reason === 'no_items'
+        ? '至少要有一個品項'
+        : itemSplit.reason === 'no_shared'
+          ? '有「大家分」的品項或差額，至少要勾選一個人'
+          : '每個品項的金額都要大於 0'
 
   const openMulti = () => {
     const next = memberIds.find((id) => id !== payer)
@@ -163,7 +259,8 @@ function ExpenseForm({
     validAmount &&
     payersValid &&
     !belowRefunded &&
-    ordered.length > 0 &&
+    splitsValid &&
+    Object.keys(splits).length > 0 &&
     !saving
 
   const toggle = (id: string) =>
@@ -185,6 +282,8 @@ function ExpenseForm({
       occurredAt: fromLocalInput(occurredAt),
       note,
       splits,
+      items,
+      splitDetail,
     })
     navigate(`/groups/${group.id}`, { replace: true })
   }
@@ -200,21 +299,25 @@ function ExpenseForm({
       if (multi && autoTotal) setAutoTotal(false)
       setAmountText(sanitizeAmount(String(r.total)))
       if (r.merchant) setTitle(r.merchant)
-      // 明細接在原本的備註後面（SPEC 11.1「讀取明細」）
-      const withItems = notesWithItems(note, r.items, r.total, currency)
-      if (withItems) setNote(withItems.note)
-      setScanned({ amount: true, title: Boolean(r.merchant), note: Boolean(withItems) })
-      const filled = withItems
-        ? `已從收據填入金額${r.merchant ? '、店名' : ''}和 ${withItems.added} 個品項，請確認後再儲存`
-        : r.merchant
-          ? '已從收據填入金額和店名，請確認後再儲存'
-          : '已從收據填入金額，請確認後再儲存'
+      // 明細填進品項清單，接在原本的品項後面（SPEC 11.1「讀取明細」）
+      const added = receiptItems(r.items).slice(0, Math.max(0, 40 - items.length))
+      if (added.length > 0) {
+        setItems((prev) => [...prev, ...added])
+        setItemsFromReceipt(true)
+      }
+      setScanned({ amount: true, title: Boolean(r.merchant), items: added.length > 0 })
+      const filled =
+        added.length > 0
+          ? `已從收據填入金額${r.merchant ? '、店名' : ''}和 ${added.length} 個品項，請確認後再儲存`
+          : r.merchant
+            ? '已從收據填入金額和店名，請確認後再儲存'
+            : '已從收據填入金額，請確認後再儲存'
       // 剩 5 次以下才提醒還能掃描幾次
       const left =
         r.remaining !== null && r.remaining <= 5
           ? `今天還能掃描 ${r.remaining} 次`
-          : withItems
-            ? '品項寫在下面的備註'
+          : added.length > 0
+            ? '品項列在下面，讀錯了可以點進去改'
             : undefined
       setScanNote(
         r.currency && r.currency !== currency
@@ -269,7 +372,15 @@ function ExpenseForm({
                 </option>
               ))}
             </select>
-            <span className="grow">{multi && autoTotal ? '金額・各付款人加總' : '金額'}</span>
+            <span className="grow">
+              {autoSource === 'payers'
+                ? '金額・各付款人加總'
+                : autoSource === 'items'
+                  ? '金額・品項加總'
+                  : autoSource === 'custom'
+                    ? '金額・每人加總'
+                    : '金額'}
+            </span>
             {!readOnly && (
               <button
                 type="button"
@@ -299,7 +410,7 @@ function ExpenseForm({
               inputMode="decimal"
               value={multi && autoTotal ? (payerSum ? String(payerSum) : '') : amountText}
               readOnly={multi && autoTotal}
-              placeholder="0"
+              placeholder={autoSource && original > 0 ? String(original) : '0'}
               aria-label="金額"
               className={scanned.amount ? 'scanned' : undefined}
               onChange={(e) => {
@@ -494,36 +605,192 @@ function ExpenseForm({
         <div className="field">
           <span className="field-row">
             分攤的人
-            <button
-              type="button"
-              className="link-button"
-              onClick={() =>
-                setParticipants(participants.length === memberIds.length ? [] : memberIds)
-              }
-            >
-              {participants.length === memberIds.length ? '全部取消' : '全選'}
-            </button>
+            <span className="split-head-tools">
+              {splitMode !== 'custom' && (
+                <button
+                  type="button"
+                  className="link-button"
+                  onClick={() =>
+                    setParticipants(participants.length === memberIds.length ? [] : memberIds)
+                  }
+                >
+                  {participants.length === memberIds.length ? '全部取消' : '全選'}
+                </button>
+              )}
+              <SplitModeMenu
+                value={splitMode}
+                onChange={setSplitMode}
+                equalLabel={`均分 ${ordered.length} 人`}
+                itemCount={items.length}
+              />
+            </span>
           </span>
-          <p className="hint">付款人不一定要分攤，例如幫朋友代墊時，只勾選實際使用的人。</p>
-          <ul className="split-list">
-            {members.map((m) => {
-              const checked = participants.includes(m.id)
-              return (
-                <li key={m.id}>
-                  <label className={`split-row ${checked ? 'checked' : ''}`}>
-                    <input type="checkbox" checked={checked} onChange={() => toggle(m.id)} />
-                    <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
-                    <span className="grow">{m.displayName}</span>
-                    <span className="amount">
-                      {checked && splits[m.id] !== undefined
-                        ? formatMoney(splits[m.id], group.currency)
-                        : ''}
-                    </span>
-                  </label>
-                </li>
-              )
-            })}
-          </ul>
+          {splitMode === 'equal' && (
+            <p className="hint">付款人不一定要分攤，例如幫朋友代墊時，只勾選實際使用的人。</p>
+          )}
+          {splitMode === 'equal' && (
+            <ul className="split-list">
+              {members.map((m) => {
+                const checked = participants.includes(m.id)
+                return (
+                  <li key={m.id}>
+                    <label className={`split-row ${checked ? 'checked' : ''}`}>
+                      <input type="checkbox" checked={checked} onChange={() => toggle(m.id)} />
+                      <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
+                      <span className="grow">{m.displayName}</span>
+                      <span className="amount">
+                        {checked && splits[m.id] !== undefined
+                          ? formatMoney(splits[m.id], group.currency)
+                          : ''}
+                      </span>
+                    </label>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {splitMode === 'custom' && (
+            <>
+              <ul className="split-list">
+                {members.map((m) => {
+                  const text = customTexts[m.id] ?? ''
+                  return (
+                    <li key={m.id} className="custom-row">
+                      <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
+                      <span className="grow">{m.displayName}</span>
+                      {!(Number(text) > 0) && customLeft > 0 && (
+                        <button
+                          type="button"
+                          className="chip-button"
+                          onClick={() =>
+                            setCustomTexts({ ...customTexts, [m.id]: String(customLeft) })
+                          }
+                        >
+                          填入剩下的
+                        </button>
+                      )}
+                      <label className="payer-amount">
+                        <span>{currencySymbol(currency)}</span>
+                        <input
+                          inputMode="decimal"
+                          value={text}
+                          placeholder="0"
+                          aria-label={`${m.displayName} 的金額`}
+                          onChange={(e) =>
+                            setCustomTexts({
+                              ...customTexts,
+                              [m.id]: sanitizeAmount(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+              {original > 0 && (
+                <p className={`payer-status ${customLeft === 0 ? 'ok' : 'short'}`}>
+                  {customLeft === 0 && <Icon name="check" size={16} stroke={2.2} />}
+                  {customLeft === 0
+                    ? `加起來 ${money(original, currency)}，跟總金額一樣`
+                    : `${customLeft > 0 ? '還差' : '多了'} ${money(Math.abs(customLeft), currency)}，加起來要等於總金額 ${money(original, currency)}`}
+                </p>
+              )}
+              <p className="hint">沒填金額的人不分攤。</p>
+            </>
+          )}
+          {splitMode === 'items' && (
+            <>
+              <ul className="split-list">
+                {members.map((m) => {
+                  const checked = participants.includes(m.id)
+                  const p = itemSplit?.ok ? itemSplit.people[m.id] : undefined
+                  // 組成取整數時，差額用總額減掉前兩項，加起來才會跟右邊一樣
+                  const whole = WHOLE_CURRENCIES.has(currency)
+                  const r = (n: number) => (whole ? Math.round(n) : n)
+                  const shownDiff = p
+                    ? round2(
+                        r(foreign ? p.total : (splits[m.id] ?? p.total)) - r(p.own) - r(p.shared),
+                      )
+                    : 0
+                  const parts = p
+                    ? [
+                        p.own > 0 && `個人 ${shownMoney(p.own, currency)}`,
+                        p.shared > 0 && `大家分 ${shownMoney(p.shared, currency)}`,
+                        Math.abs(p.diff) >= 0.005 && `差額 ${originalMoney(shownDiff, currency)}`,
+                      ].filter(Boolean)
+                    : []
+                  return (
+                    <li key={m.id}>
+                      <label className={`split-row ${checked || p ? 'checked' : ''}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          aria-label={`${m.displayName} 一起分大家分的品項`}
+                          onChange={() => toggle(m.id)}
+                        />
+                        <Avatar name={m.displayName} url={m.avatarUrl} size={28} />
+                        <span className="grow">
+                          {m.displayName}
+                          {parts.length > 0 && (
+                            <span className="hint block">{parts.join('・')}</span>
+                          )}
+                        </span>
+                        <span className="amount split-amount">
+                          {splits[m.id] !== undefined && formatMoney(splits[m.id], group.currency)}
+                          {p && foreign && (
+                            <span className="hint block">{shownMoney(p.total, currency)}</span>
+                          )}
+                        </span>
+                      </label>
+                    </li>
+                  )
+                })}
+              </ul>
+              <p className="hint">
+                勾選的人一起分「大家分」的品項；金額是品項算出來的，不能直接改。
+              </p>
+            </>
+          )}
+        </div>
+
+        <div className="field">
+          <span className="field-row">
+            品項
+            <span className="hint">
+              {splitMode === 'items'
+                ? '點品項選要分給誰'
+                : items.length > 0
+                  ? `${items.length} 項・加總 ${money(itemsTotal(items), currency)}`
+                  : '選填'}
+            </span>
+          </span>
+          <ItemList
+            items={items}
+            diff={diff}
+            diffNote={itemsFromReceipt ? '稅、折扣或服務費' : '沒有列出來的部分・總金額 − 品項加總'}
+            diffMode={diffMode}
+            onDiffMode={setDiffChoice}
+            assign={splitMode === 'items'}
+            members={members}
+            me={me}
+            currency={currency}
+            scanned={scanned.items}
+            onEdit={setEditing}
+            onAdd={() => setEditing('new')}
+          />
+          {itemProblem && <p className="payer-status short">{itemProblem}</p>}
+          {splitMode === 'items' && items.length > 0 && original > 0 && !itemProblem && (
+            <p className="payer-status ok">
+              <Icon name="check" size={16} stroke={2.2} />
+              加起來 {money(original, currency)}，跟總金額一樣
+            </p>
+          )}
+          {splitMode !== 'items' && items.length === 0 && (
+            <p className="hint">
+              列出買了什麼；分攤方式選「依品項分攤」可以把個人物品分給特定的人。
+            </p>
+          )}
         </div>
 
         <label className="field">
@@ -539,15 +806,12 @@ function ExpenseForm({
         <label className="field">
           <span>備註</span>
           <textarea
-            className={`input ${scanned.note ? 'scanned' : ''}`}
-            rows={Math.min(10, Math.max(3, note.split('\n').length + 2))}
+            className="input"
+            rows={Math.min(10, Math.max(3, note.split('\n').length + 1))}
             maxLength={500}
             placeholder="選填，例如：含 10% 服務費"
             value={note}
-            onChange={(e) => {
-              setNote(e.target.value)
-              setScanned((s) => ({ ...s, note: false }))
-            }}
+            onChange={(e) => setNote(e.target.value)}
           />
         </label>
       </fieldset>
@@ -565,6 +829,36 @@ function ExpenseForm({
             </button>
           )}
         </>
+      )}
+      {editing !== null && (
+        <ItemSheet
+          item={
+            editing === 'new'
+              ? { name: '', translation: null, amount: 0, people: null }
+              : items[editing]
+          }
+          isNew={editing === 'new'}
+          assign={splitMode === 'items'}
+          members={members}
+          me={me}
+          currency={currency}
+          sharedCount={ordered.length}
+          onClose={() => setEditing(null)}
+          onDelete={() => {
+            setItems(items.filter((_, i) => i !== editing))
+            setScanned((s) => ({ ...s, items: false }))
+            setEditing(null)
+          }}
+          onSave={(item) => {
+            setItems(
+              editing === 'new'
+                ? [...items, item]
+                : items.map((x, i) => (i === editing ? item : x)),
+            )
+            setScanned((s) => ({ ...s, items: false }))
+            setEditing(null)
+          }}
+        />
       )}
       {scanning && (
         <ScanOverlay preview={scanning.preview} onCancel={() => scanning.controller.abort()} />
@@ -653,6 +947,11 @@ interface PayerRow {
   text: string
 }
 
+/** 不常用小數的幣別，組成的金額只顯示到整數（實際份額照樣精確計算） */
+const WHOLE_CURRENCIES = new Set(['TWD', 'JPY', 'KRW', 'VND', 'IDR'])
+const shownMoney = (n: number, currency: string) =>
+  originalMoney(WHOLE_CURRENCIES.has(currency) ? Math.round(n) : n, currency)
+
 /** 原幣金額可以有兩位小數，加減時先取到小數第二位，避免浮點誤差 */
 const round2 = (n: number) => Math.round(n * 100) / 100
 
@@ -708,7 +1007,7 @@ function ScanOverlay({ preview, onCancel }: { preview: string; onCancel: () => v
           <span className="scan-spinner" aria-hidden="true" />
           讀取收據中…
         </p>
-        <p className="hint">只讀總金額和店名，照片讀完就丟掉，不會儲存</p>
+        <p className="hint">照片讀完就丟掉，不會儲存</p>
         <button type="button" className="button secondary" onClick={onCancel}>
           取消
         </button>

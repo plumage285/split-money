@@ -3527,3 +3527,249 @@ textarea.input {
     margin-top: 0;
   }
 }
+
+/* ---------- 分攤方式與品項清單（SPEC 5.6.3） ---------- */
+
+.split-head-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.split-mode-button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: 1px solid #d5d3cd;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.split-amount {
+  text-align: right;
+}
+
+.custom-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+}
+
+.custom-row .payer-amount {
+  width: 120px;
+  height: 40px;
+  background: var(--bg);
+}
+
+.custom-row .payer-amount input {
+  text-align: right;
+}
+
+.chip-button {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #d5d3cd;
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--link);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.item-list {
+  list-style: none;
+  margin: 0;
+  padding: 4px 14px;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.item-list.scanned {
+  background: #fff9e8;
+  box-shadow: inset 0 0 0 2px #ebc867;
+}
+
+.item-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.item-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.item-name {
+  min-width: 0;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+
+.item-row .amount {
+  flex-shrink: 0;
+  font-weight: 600;
+}
+
+.item-diff .item-name,
+.item-diff .amount {
+  color: var(--muted);
+}
+
+.item-who,
+.item-who-select {
+  flex-shrink: 0;
+  max-width: 130px;
+  height: 30px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 15px;
+  background: #efeeea;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.item-who.assigned {
+  padding: 0 10px 0 4px;
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.item-avatars {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.item-avatars > * + * {
+  margin-left: -6px;
+}
+
+.item-avatars > * {
+  box-shadow: 0 0 0 2px var(--surface);
+  border-radius: 50%;
+}
+
+.everyone-mark {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #efeeea;
+  color: var(--muted);
+  font-size: 0.6875rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgb(35 48 58 / 38%);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 560px;
+  max-height: 88dvh;
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 10px 20px calc(20px + env(safe-area-inset-bottom));
+  border-radius: 22px 22px 0 0;
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 1.0625rem;
+}
+
+.sheet-handle {
+  align-self: center;
+  width: 40px;
+  height: 5px;
+  border-radius: 3px;
+  background: #d5d3cd;
+}
+
+.sheet .field {
+  margin: 0;
+}
+
+.sheet .input {
+  background: var(--bg);
+}
+
+.sheet .split-list {
+  padding: 0;
+}
+
+.sheet-row {
+  display: flex;
+  gap: 10px;
+}
+
+.sheet-row .grow {
+  min-width: 0;
+}
+
+.sheet-amount {
+  width: 120px;
+  flex-shrink: 0;
+}
+
+.sheet-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sheet-actions .button {
+  width: auto;
+  padding: 0 28px;
+  margin: 0;
+}
+
+.danger-link {
+  color: var(--negative);
+}
+
+@media (min-width: 900px) {
+  .sheet-backdrop {
+    align-items: center;
+  }
+
+  .sheet {
+    border-radius: 22px;
+  }
+}

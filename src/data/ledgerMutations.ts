@@ -1,3 +1,4 @@
+import { cleanItems, type ExpenseItem, type SplitDetail } from '../domain/itemSplit'
 import type { PayerAmount } from '../domain/payers'
 import { db, type ExpenseRow, type RefundRow, type RepaymentRow } from './db'
 import { getMyPersonId } from './mutations'
@@ -23,6 +24,10 @@ export interface ExpenseInput {
   occurredAt: string
   note: string
   splits: Record<string, number>
+  /** 品項清單（SPEC 5.6.3） */
+  items?: ExpenseItem[] | null
+  /** 每人自訂金額 / 依品項分攤；均分時是 null */
+  splitDetail?: SplitDetail | null
 }
 
 export async function saveExpense(input: ExpenseInput): Promise<string> {
@@ -31,6 +36,9 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
   const existing = await db.expenses.get(id)
   const now = new Date().toISOString()
   const splits = Object.entries(input.splits).filter(([, share]) => share > 0)
+  const items = input.items && input.items.length > 0 ? cleanItems(input.items) : null
+  const splitDetail =
+    input.splitDetail?.mode === 'items' && !items ? null : (input.splitDetail ?? null)
 
   const row: ExpenseRow = {
     id,
@@ -45,6 +53,8 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
     payers: input.payers && input.payers.length > 1 ? input.payers : null,
     occurredAt: input.occurredAt,
     note: input.note.trim() || null,
+    items,
+    splitDetail,
     createdBy: existing?.createdBy ?? me,
     createdAt: existing?.createdAt ?? now,
     deletedAt: null,
@@ -81,6 +91,8 @@ export async function saveExpense(input: ExpenseInput): Promise<string> {
             : {}),
           occurred_at: row.occurredAt,
           note: row.note,
+          items,
+          split_detail: splitDetail,
           splits: splits.map(([person_id, share]) => ({ person_id, share })),
         },
       },

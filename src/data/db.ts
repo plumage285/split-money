@@ -1,3 +1,4 @@
+import type { ExpenseItem, SplitDetail } from '../domain/itemSplit'
 import type { PayerAmount } from '../domain/payers'
 import Dexie, { type EntityTable, type Table } from 'dexie'
 
@@ -51,6 +52,10 @@ export interface ExpenseRow {
   payerPersonId: string
   /** 多人付款時每個付款人付多少（SPEC 5.6.2）；單人付款時沒有 */
   payers?: PayerAmount[] | null
+  /** 品項清單（SPEC 5.6.3）；沒有品項時沒有 */
+  items?: ExpenseItem[] | null
+  /** 每人自訂金額 / 依品項分攤的設定；均分時沒有 */
+  splitDetail?: SplitDetail | null
   occurredAt: string
   note: string | null
   createdBy: string | null

@@ -1,5 +1,5 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config'
-import { currencySymbol } from './format'
+import { MAX_ITEM_NAME, MAX_ITEMS, type ExpenseItem } from '../domain/itemSplit'
 import { supabase } from './supabase'
 
 /** 收據上的一個品項；amount 是那一行的小計 */
@@ -108,45 +108,20 @@ export async function scanReceipt(file: Blob, signal?: AbortSignal): Promise<Rec
   }
 }
 
-const NOTE_MAX = 500
-const amountFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 2 })
-
-function itemLine(item: ReceiptItem, symbol: string) {
-  const name = item.translation ? `${item.name}（${item.translation}）` : item.name
-  const quantity = item.quantity > 1 ? ` ×${item.quantity}` : ''
-  return `${name}${quantity} ${symbol}${amountFormat.format(item.amount)}`
-}
-
 /**
- * 把明細接在原本的備註後面（SPEC 11.1「讀取明細」）。
- * 放不下 500 字時只放得下的品項，最後寫「…等 N 項」；明細加總跟總金額不同時多一行提示。
- * 沒有品項時回傳 null，備註不動。
+ * 收據的明細轉成帳款的品項清單（SPEC 11.1「讀取明細」、5.6.3）：
+ * 數量大於 1 時寫在品名後面「×N」，金額是那一行的小計，預設大家分。
  */
-export function notesWithItems(
-  existing: string,
-  items: ReceiptItem[],
-  total: number,
-  currency: string,
-): { note: string; added: number } | null {
-  if (items.length === 0) return null
-  const symbol = currencySymbol(currency)
-  const money = (n: number) => `${symbol}${amountFormat.format(n)}`
-  const sum = Math.round(items.reduce((s, i) => s + i.amount, 0) * 100) / 100
-  const diff =
-    Math.abs(sum - total) >= 0.01
-      ? `明細加總 ${money(sum)}，跟總金額 ${money(total)} 不一樣，可能有折扣、稅或服務費`
-      : null
-  const head = existing.trimEnd()
-  const build = (lines: string[]) =>
-    [head, ...lines, ...(diff ? [diff] : [])].filter((l) => l !== '').join('\n')
-
-  const lines = items.map((i) => itemLine(i, symbol))
-  for (let shown = lines.length; shown > 0; shown--) {
-    const rest = lines.length - shown
-    const note = build([...lines.slice(0, shown), ...(rest > 0 ? [`…等 ${rest} 項`] : [])])
-    if (note.length <= NOTE_MAX) return { note, added: shown }
-  }
-  return null
+export function receiptItems(items: ReceiptItem[]): ExpenseItem[] {
+  return items
+    .filter((i) => i.amount > 0)
+    .slice(0, MAX_ITEMS)
+    .map((i) => ({
+      name: (i.quantity > 1 ? `${i.name} ×${i.quantity}` : i.name).slice(0, MAX_ITEM_NAME),
+      translation: i.translation ? i.translation.slice(0, MAX_ITEM_NAME) : null,
+      amount: Math.round(i.amount * 100) / 100,
+      people: null,
+    }))
 }
 
 /** 每人次數在台灣時間午夜重置；換成這台裝置的時間，例如「明天 00:00 後可以再掃描」 */
