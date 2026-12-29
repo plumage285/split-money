@@ -29,9 +29,12 @@ import {
   sharesFromOriginal,
   splitByItems,
   type DiffMode,
+  MAX_ITEMS,
   type ExpenseItem,
   type SplitDetail,
 } from '../domain/itemSplit'
+
+type FormItem = ExpenseItem & { fromReceipt?: boolean }
 import {
   currencySymbol,
   formatDate,
@@ -102,7 +105,10 @@ function ExpenseForm({
       ? Object.fromEntries(Object.entries(detail.amounts).map(([id, n]) => [id, String(n)]))
       : {},
   )
-  const [items, setItems] = useState<ExpenseItem[]>(expense?.items ?? [])
+  // fromReceipt：之前掃描或已經存過的品項，再掃描一次時換成新的結果；在這頁自己新增的保留（SPEC 11.1）
+  const [items, setItems] = useState<FormItem[]>(
+    () => expense?.items?.map((i) => ({ ...i, fromReceipt: true })) ?? [],
+  )
   // 差額怎麼分：沒選過時，有掃描收據預設依比例，自己列品項預設大家分
   const [diffChoice, setDiffChoice] = useState<DiffMode | null>(
     detail?.mode === 'items' ? detail.diff : null,
@@ -299,12 +305,13 @@ function ExpenseForm({
       if (multi && autoTotal) setAutoTotal(false)
       setAmountText(sanitizeAmount(String(r.total)))
       if (r.merchant) setTitle(r.merchant)
-      // 明細填進品項清單，接在原本的品項後面（SPEC 11.1「讀取明細」）
-      const added = receiptItems(r.items).slice(0, Math.max(0, 40 - items.length))
-      if (added.length > 0) {
-        setItems((prev) => [...prev, ...added])
-        setItemsFromReceipt(true)
-      }
+      // 明細換掉上一張收據的品項，接在自己新增的品項後面（SPEC 11.1「讀取明細」）
+      const kept = items.filter((i) => !i.fromReceipt)
+      const added = receiptItems(r.items)
+        .slice(0, Math.max(0, MAX_ITEMS - kept.length))
+        .map((i) => ({ ...i, fromReceipt: true }))
+      setItems([...kept, ...added])
+      if (added.length > 0) setItemsFromReceipt(true)
       setScanned({ amount: true, title: Boolean(r.merchant), items: added.length > 0 })
       const filled =
         added.length > 0
@@ -852,7 +859,9 @@ function ExpenseForm({
             setItems(
               editing === 'new'
                 ? [...items, item]
-                : items.map((x, i) => (i === editing ? item : x)),
+                : items.map((x, i) =>
+                    i === editing ? { ...item, fromReceipt: x.fromReceipt } : x,
+                  ),
             )
             setScanned((s) => ({ ...s, items: false }))
             setEditing(null)
