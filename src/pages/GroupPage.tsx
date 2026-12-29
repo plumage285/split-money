@@ -79,6 +79,8 @@ export default function GroupPage() {
 
   // 每個結算單位都是 0 就算結清（SPEC 6.8），家庭內部沒有記錄還款也算
   const settled = ledger.settlement.external.length === 0
+  // 家庭之間結清了，但家庭內部還有人要付給戶長：一樣要能看到欠多少
+  const familyDebts = ledger.settlement.internal.length
 
   // 報表和匯出（SPEC 5.5.2、5.5.3）；畫面上自己顯示「你」，Excel 裡用真正的名字
   const report = buildReport(memberOrder, expenses, repayments, currency)
@@ -148,11 +150,13 @@ export default function GroupPage() {
           {!hasRecords
             ? '新增帳款後，這裡會算出你該付給誰、誰該付給你。'
             : settled
-              ? '大家都結清了。'
+              ? familyDebts > 0
+                ? `家庭之間都結清了，家庭內部還有 ${familyDebts} 筆要轉。`
+                : '大家都結清了。'
               : '你沒有需要付或收的錢。'}
         </p>
       )}
-      {!settled && (
+      {(!settled || familyDebts > 0) && (
         <Link className="button secondary" to={`/groups/${group.id}/settlements`}>
           查看所有人的結算 <Icon name="chev" size={16} stroke={2} />
         </Link>
@@ -333,7 +337,7 @@ export default function GroupPage() {
               />
             </div>
           )}
-          {!settled && (
+          {(!settled || familyDebts > 0) && (
             <div className="card">
               <h2>每個人的狀況</h2>
               <PeopleStatus ledger={ledger} persons={persons} me={me} currency={currency} />
