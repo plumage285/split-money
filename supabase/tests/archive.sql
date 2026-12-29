@@ -74,12 +74,12 @@ begin
   assert (select left_at from public.group_members where group_id = g
     and person_id = '00000000-0000-4000-8000-0000000000e2') is not null, '小美應標記為已離開';
 
-  -- 不能移除建立者
+  -- 建立者也不能移除自己（要移除自己一律用退出群組，建立者只能刪除群組）
   begin
     perform public.remove_group_member(g, '00000000-0000-4000-8000-0000000000a2');
-    raise exception 'expected cannot_remove_creator';
+    raise exception 'expected use_leave_group';
   exception when others then
-    if sqlerrm <> 'cannot_remove_creator' then raise; end if;
+    if sqlerrm <> 'use_leave_group' then raise; end if;
   end;
 end $$;
 
