@@ -9,6 +9,9 @@ const GEMINI_API_KEY = Deno.env.get('GEMINI_API_KEY')
 const MODEL = Deno.env.get('GEMINI_MODEL') ?? 'gemini-flash-lite-latest'
 /** base64 字串的上限，約等於 1.5MB 的照片 */
 const MAX_IMAGE_CHARS = 2_000_000
+/** Gemini 暫時失敗時重試前等多久 */
+const RETRY_DELAYS = [1000, 2000]
+const RETRY_STATUS = [500, 503, 504]
 
 function readPublishableKey(): string {
   try {
@@ -95,9 +98,8 @@ async function askGemini(
   withItems: boolean,
 ): Promise<GeminiResult | { error: string }> {
   const prompt = BASE_PROMPT + (withItems ? ITEMS_PROMPT : '') + NOT_RECEIPT
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
-    {
+  const request = () =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_API_KEY! },
       body: JSON.stringify({
@@ -113,8 +115,30 @@ async function askGemini(
           responseSchema: schema(withItems),
         },
       }),
-    },
-  )
+    })
+  // 503、500、504 或連線失敗通常是暫時的：等 1 秒、2 秒各重試一次（SPEC 11.1）
+  let res: Response | null = null
+  for (let attempt = 0; attempt < RETRY_DELAYS.length + 1; attempt++) {
+    if (attempt > 0) await new Promise((r) => setTimeout(r, RETRY_DELAYS[attempt - 1]))
+    try {
+      res = await request()
+    } catch (e) {
+      console.error('Gemini fetch failed', attempt + 1, String(e).slice(0, 200))
+      res = null
+      continue
+    }
+    if (!RETRY_STATUS.includes(res.status)) break
+    console.error(
+      'Gemini error',
+      res.status,
+      'attempt',
+      attempt + 1,
+      (await res.text()).slice(0, 300),
+    )
+  }
+  if (!res) return { error: 'service_failed' }
+  if (RETRY_STATUS.includes(res.status))
+    return { error: res.status === 503 ? 'busy' : 'service_failed' }
   if (res.status === 429) {
     const text = await res.text()
     // 每天的額度和每分鐘的額度回不同的錯誤碼，前端顯示不同的訊息
@@ -211,8 +235,17 @@ Deno.serve(async (req) => {
   const withItems = quota.items !== false
   const result = await askGemini(image, mime, withItems)
   if ('error' in result) {
-    const status = result.error.startsWith('quota') ? 429 : 502
-    return reply({ error: result.error, remaining: quota.remaining }, status)
+    // 不是使用者造成的失敗退回這次；讀不到的照片不退（SPEC 11.1）
+    let remaining = quota.remaining
+    if (result.error !== 'unreadable' && quota.ticket) {
+      const { data: left, error: refundError } = await supabase.rpc('refund_receipt_scan', {
+        p_ticket: quota.ticket,
+      })
+      if (refundError) console.error('refund_receipt_scan failed', refundError.message)
+      else if (typeof left === 'number') remaining = left
+    }
+    const status = result.error.startsWith('quota') ? 429 : result.error === 'busy' ? 503 : 502
+    return reply({ error: result.error, remaining }, status)
   }
   const cleaned = clean(result)
   if (cleaned.total === null) {

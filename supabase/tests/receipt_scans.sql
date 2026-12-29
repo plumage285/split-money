@@ -120,6 +120,48 @@ begin
   end;
 end $$;
 
+-- 失敗時退回：只能用自己剛拿到的票，而且只能用一次
+set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000a1", "role": "authenticated"}';
+create temp table a_ticket on commit drop as select null::uuid as id;
+grant all on a_ticket to authenticated;
+do $$
+declare r jsonb;
+begin
+  -- 甲的次數已經用完：拿不到票
+  r := public.take_receipt_scan();
+  assert not (r->>'allowed')::boolean and r->'ticket' is null, '用完時不應該有票：' || r::text;
+end $$;
+
+set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000b1", "role": "authenticated"}';
+do $$
+declare
+  r jsonb;
+  left_after int;
+begin
+  r := public.take_receipt_scan();
+  assert (r->>'remaining')::int = 7 and r->>'ticket' is not null, '應該拿到票：' || r::text;
+  left_after := public.refund_receipt_scan((r->>'ticket')::uuid);
+  assert left_after = 8, '退回後應該剩 8 次：' || coalesce(left_after::text, 'null');
+  assert public.refund_receipt_scan((r->>'ticket')::uuid) is null, '同一張票不能用兩次';
+  assert public.refund_receipt_scan(gen_random_uuid()) is null, '不存在的票不能退';
+  r := public.take_receipt_scan();
+  assert (r->>'remaining')::int = 7, '退回的那次要能再用：' || r::text;
+  update a_ticket set id = (r->>'ticket')::uuid;
+  begin
+    perform count(*) from public.receipt_scan_tickets;
+    assert false, '不應該能直接讀票';
+  exception when insufficient_privilege then
+    null;
+  end;
+end $$;
+
+-- 別人的票不能用
+set local request.jwt.claims = '{"sub": "00000000-0000-4000-8000-0000000000a1", "role": "authenticated"}';
+do $$
+begin
+  assert public.refund_receipt_scan((select id from a_ticket)) is null, '不能用別人的票';
+end $$;
+
 reset role;
 do $$
 begin

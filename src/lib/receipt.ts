@@ -24,6 +24,7 @@ export type ReceiptError =
   | 'limit_reached'
   | 'quota_day'
   | 'quota_minute'
+  | 'busy'
   | 'unreadable'
   | 'not_signed_in'
   | 'failed'
@@ -91,6 +92,7 @@ export async function scanReceipt(file: Blob, signal?: AbortSignal): Promise<Rec
       'limit_reached',
       'quota_day',
       'quota_minute',
+      'busy',
       'unreadable',
       'not_signed_in',
     ]
@@ -153,6 +155,8 @@ export function receiptErrorMessage(error: ReceiptScanError): {
       return { kind: 'info', text: '沒有網路時不能掃描收據，可以先手動輸入' }
     case 'quota_minute':
       return { kind: 'info', text: '現在掃描的人比較多，稍等一下再試' }
+    case 'busy':
+      return { kind: 'info', text: '掃描服務暫時忙碌，請稍後再試' }
     case 'limit_reached':
       return {
         kind: 'error',

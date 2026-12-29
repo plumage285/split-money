@@ -22,6 +22,13 @@ describe('收據辨識提示', () => {
     expect(hint).toContain(`${hh}:00 後可以再掃描`)
   })
 
+  it('Gemini 忙碌時請使用者稍後再試', () => {
+    expect(receiptErrorMessage(new ReceiptScanError('busy'))).toEqual({
+      kind: 'info',
+      text: '掃描服務暫時忙碌，請稍後再試',
+    })
+  })
+
   it('不認得的錯誤顯示一般的失敗訊息', () => {
     expect(receiptErrorMessage(new ReceiptScanError('failed')).text).toContain('收據掃描失敗')
   })
